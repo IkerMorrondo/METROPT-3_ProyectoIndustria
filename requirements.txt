@@ -1,0 +1,22 @@
+# Datos y análisis
+pandas==3.1.2
+numpy==2.5.5
+pyarrow==26.0.1
+statsmodels==0.15.0
+matplotlib==3.11.2
+seaborn==0.13.2
+plotly==7.2.0
+
+# Modelos
+scikit-learn==1.9.1
+imbalanced-learn==0.14.2
+lightgbm==4.7.0
+joblib==1.6.0
+
+# App y API
+streamlit==1.68.0
+requests==2.34.2
+bentoml==1.4.12
+
+# Notebook en VS Code
+ipykernel==7.4.0
