@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hallazgos MetroPT-3</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: informe interno para el equipo, conclusión primero, cada afirmación con su prueba
+   IDEA un plano de metro: la línea del compresor de febrero a septiembre con sus "estaciones" = averías
+   PICTURE línea temporal con los 14 episodios de carga sin parar, coloreados por tipo de avería
+   COLOUR blanco, tinta negra, naranja #f47230 = válvula DV, azul #1f6fe0 = F4, gris para lo normal
+   TYPE Figtree 800 titulares + Figtree texto
+   LAYOUT portátil: título y cifras arriba, la línea a todo el ancho; móvil: apilado, la línea en horizontal más baja */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#121417,#eceef2);--soft:light-dark(#5b616b,#a3a9b3);--rule:light-dark(#e3e5e8,#2a2f38);--panel:light-dark(#f6f7f8,#161a21);--dv:#f47230;--f4:#1f6fe0;--line:light-dark(#c9cdd3,#3a404b)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Figtree,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1080px;margin:0 auto}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;letter-spacing:-.02em;font-weight:800;margin:0 0 14px;text-wrap:balance}
+h2{font-size:clamp(22px,3vw,28px);line-height:1.15;letter-spacing:-.01em;font-weight:800;margin:0 0 10px;text-wrap:balance}
+h3{font-size:17px;margin:22px 0 6px}
+p{margin:0 0 12px;max-width:72ch}
+.lead{font-size:18px;max-width:64ch}
+.meta{color:var(--soft);font-size:14px;margin-bottom:22px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:12px;margin:22px 0 6px}
+.kpi{border-top:3px solid var(--ink);padding-top:8px}
+.kpi b{display:block;font-size:clamp(28px,4vw,38px);line-height:1.1;font-weight:800}
+.kpi span{font-size:14px;color:var(--soft)}
+.kpi.dv{border-color:var(--dv)}
+.kpi.f4{border-color:var(--f4)}
+.fig{position:relative;height:250px;margin-top:18px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font-family:Figtree,system-ui,sans-serif;paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.legend{display:flex;flex-wrap:wrap;gap:8px 20px;font-size:14px;color:var(--soft);margin-top:6px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.toc{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:15px;border-block:1px solid var(--rule);padding-block:10px;margin-top:26px}
+.toc a{color:var(--ink);text-decoration:none;border-bottom:1px solid var(--line)}
+section{border-top:1px solid var(--rule)}
+.h{display:flex;gap:12px;align-items:baseline}
+.tag{flex:none;font-weight:800;font-size:14px;color:#fff;background:var(--ink);border-radius:20px;padding:2px 10px}
+.tag.dv{background:var(--dv)}
+.tag.f4{background:var(--f4)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:28px;align-items:start}
+figure{margin:14px 0 0}
+figure img{display:block;width:100%;height:auto;background:#fff;border:1px solid var(--rule);border-radius:6px}
+figcaption{font-size:14px;color:var(--soft);margin-top:6px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin-top:10px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:600;color:var(--soft);font-size:14px}
+td.n{white-space:nowrap}
+.ok{color:light-dark(#0b7a3b,#5bd08e);font-weight:600}
+.dud{color:light-dark(#a15c00,#f0b45a);font-weight:600}
+.ask{background:var(--panel);border-radius:8px;padding:18px 20px;margin-top:14px}
+.ask ol{margin:0;padding-left:22px}
+.ask li{margin-bottom:8px}
+ul.lim{padding-left:20px}
+ul.lim li{margin-bottom:6px}
+footer{color:var(--soft);font-size:14px}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}.fig{height:220px}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}}
+@page{size:A4;margin:12mm 13mm}
+@media print{body{font-size:13px;line-height:1.5}.band{padding:10px 0}.wrap{max-width:none}h1{font-size:32px}h2{font-size:21px}.lead{font-size:15px;max-width:none}p{max-width:none}
+.two{display:block!important}figure{margin:10px 0 4px;break-inside:avoid}figure img{width:auto;max-width:100%;max-height:92mm;margin:0 auto}figcaption{font-size:11.5px;text-align:center}
+table,.ask,.kpis,.fig,tr,.legend{break-inside:avoid}h2,h3,.h{break-after:avoid}.fig{height:220px}table{font-size:12.5px}}
+</style>
+</head>
+<body>
+<header class="band">
+<div class="wrap">
+<h1>Hay dos averías distintas, y 6 fallos más que no están en los informes</h1>
+<p class="lead">Analizando los datos por mi cuenta he encontrado tres cosas que cambian las etiquetas antes de que B entrene. F1, F2 y F3 son la misma avería (se escapa aire por la válvula DV) y no avisan; F4 es otra y sí avisa. Además, el compresor tuvo esa misma avería de la DV en otros momentos que hoy están etiquetados como <code>normal</code>.</p>
+<p class="meta">Igor · análisis exploratorio en <code>pruebas/Igor_pruebas</code> (cuadernos 01 a 09) · diciembre de 2026</p>
+<div class="kpis">
+<div class="kpi"><b>14</b><span>veces que el compresor se queda cargando sin parar más de 1 h</span></div>
+<div class="kpi dv"><b>4 + 6</b><span>fallos documentados + sin documentar casi seguros</span></div>
+<div class="kpi dv"><b>13 de 14</b><span>con la válvula DV abierta mientras carga</span></div>
+<div class="kpi f4"><b>~15 h</b><span>de aviso, pero solo en F4</span></div>
+</div>
+<div class="fig" id="linea" role="img" aria-label="Línea temporal de febrero a septiembre de 2020 con los 14 episodios de carga sin parar"><svg id="s"></svg></div>
+<div class="legend">
+<span><i style="background:var(--dv)"></i>Fallo documentado, válvula DV</span>
+<span><i style="border:2px solid var(--dv)"></i>Sin documentar, válvula DV</span>
+<span><i style="background:var(--f4)"></i>F4, válvula cerrada</span>
+<span>Tamaño = horas que duró</span>
+</div>
+<nav class="toc" style="display:none"><a href="#h1">1. Dos tipos de avería</a><a href="#h2">2. Fallos sin documentar</a><a href="#h3">3. Empiezan antes del informe</a><a href="#h4">4. Variables que engañan</a><a href="#propuesta">Qué propongo</a><a href="#limites">Límites</a></nav>
+</div>
+</header>
+
+<section class="band" id="h1">
+<div class="wrap">
+<div class="h"><span class="tag dv">H1</span><h2>F1, F2 y F3 son la avería de la válvula DV; F4 es otra</h2></div>
+<div class="two">
+<div>
+<p><code>DV_pressure</code> debería valer ~0 cuando el compresor carga. En F1, F2 y F3 marca ~2 bar casi todo el tiempo de carga: el aire se escapa por la válvula DV, el depósito no se llena y el compresor no para. En F4 la DV está cerrada (0 %).</p>
+<p>Medido como <b>% del tiempo de carga con la DV abierta</b>, los 13 episodios de la DV están entre el 83 % y el 100 %. F4 está en el 0 %.</p>
+<p>Ojo: en marzo la DV abierta marca solo ~0,7 bar y de abril a junio ~2 bar. Si se mide en bar, marzo parece "DV cerrada" y se confunde con F4 (me pasó en el primer clustering).</p>
+<h3>Por qué importa</h3>
+<p>Solo F4 avisa. Las ~15 h anteriores el compresor ya trabaja el doble o el triple de lo normal. Antes de F2 y F3 el compresor se comporta como un día cualquiera a esa hora. Como mucho, en F2 la DV se abre a ratos las últimas ~3 h.</p>
+</div>
+<figure><img src="dv_por_episodio.png" alt="Barras con el porcentaje de tiempo de carga con la DV abierta en cada episodio"><figcaption>Cuaderno 07. Todos los episodios menos F4 tienen la DV abierta más del 80 % de la carga.</figcaption></figure>
+</div>
+<div class="two" style="margin-top:18px">
+<figure><img src="f2_vs_normal.png" alt="Las 24 horas antes de F2 frente a 157 días normales"><figcaption>Cuaderno 03. F2 frente a 157 días normales a la misma hora: dentro de la banda gris hasta las ~20:00, cuando la DV empieza a abrirse.</figcaption></figure>
+<figure><img src="f4_vs_normal.png" alt="Las 24 horas antes de F4 frente a 145 días normales"><figcaption>Cuaderno 03. F4: se sale de la banda normal desde unas 15 horas antes.</figcaption></figure>
+</div>
+</div>
+</section>
+
+<section class="band" id="h2">
+<div class="wrap">
+<div class="h"><span class="tag dv">H2</span><h2>6 averías etiquetadas como normales son fallos casi seguros</h2></div>
+<p>Hay 10 momentos en los que el compresor carga sin parar más de 1 hora, como en un fallo, y que no salen en ningún informe. Los pasé por 5 pruebas, con el criterio fijado antes de ver el resultado (cuaderno 09):</p>
+<div class="scroll"><table>
+<thead><tr><th>Prueba</th><th>Resultado</th></tr></thead>
+<tbody>
+<tr><td>Un modelo entrenado solo con F1-F4, sin ver los episodios</td><td>Reconoce como fallo 8 de 9; falsas alarmas en días normales 0,1-0,5 %. A F4 no lo reconoce, otra señal de que es otra avería</td></tr>
+<tr><td>¿Pasa en un compresor sano?</td><td>En feb, jul y ago hay 5.005 cargas: mediana de 2 min, la más larga de 55 min, ninguna de 1 h</td></tr>
+<tr><td>¿Llega a llenar el depósito?</td><td>Una carga normal para a ~10 bar. En los episodios la presión no sube, igual que en F1-F3</td></tr>
+<tr><td>¿Qué pasa después?</td><td>Suelen acabar en un corte de datos largo (¿tren retirado?): 3 de 8, frente a 0,5 esperados. Prueba débil</td></tr>
+<tr><td>¿Coinciden con la DV estropeada?</td><td>Todos entre marzo y principios de junio; después la DV ya casi nunca se abre (p ≈ 0,01)</td></tr>
+</tbody></table></div>
+<div class="two" style="margin-top:8px">
+<div>
+<h3>Veredicto por episodio</h3>
+<div class="scroll"><table>
+<thead><tr><th>Episodio</th><th>Duración</th><th>Veredicto</th></tr></thead>
+<tbody>
+<tr><td class="n">12-03</td><td class="n">11,6 h</td><td class="ok">Fallo casi seguro</td></tr>
+<tr><td class="n">27-03</td><td class="n">4,4 h</td><td class="ok">Fallo casi seguro</td></tr>
+<tr><td class="n">28-03 (2 trozos)</td><td class="n">~22 h en 36 h</td><td class="ok">Fallo casi seguro</td></tr>
+<tr><td class="n">12-04</td><td class="n">11,8 h</td><td class="ok">Fallo casi seguro</td></tr>
+<tr><td class="n">13-05</td><td class="n">11,2 h</td><td class="ok">Fallo casi seguro</td></tr>
+<tr><td class="n">19-05</td><td class="n">21,4 h</td><td class="ok">Fallo casi seguro</td></tr>
+<tr><td class="n">08-06</td><td class="n">1,3 h</td><td>Continuación de F3 tras un corte de datos</td></tr>
+<tr><td class="n">06-03</td><td class="n">1,3 h</td><td class="dud">Dudoso</td></tr>
+<tr><td class="n">03-06</td><td class="n">1,0 h</td><td class="dud">Dudoso</td></tr>
+</tbody></table></div>
+<p style="margin-top:10px">Los dos trozos del 28-03 son una sola avería partida por un corte de datos de 14 h: cuando vuelven los datos, el compresor sigue cargando.</p>
+</div>
+<figure><img src="cargas_sanas.png" alt="Duración de todas las cargas en meses sanos frente a los episodios"><figcaption>Cuaderno 09. Gris: las 5.005 cargas de los meses sanos. Ninguna llega a 1 hora; todos los episodios la pasan.</figcaption></figure>
+</div>
+<figure><img src="clasificador.png" alt="Porcentaje de bloques de cada episodio que el modelo llama fallo"><figcaption>Cuaderno 09. Un modelo que solo aprendió de los fallos documentados llama "fallo" a casi todos los bloques de los episodios. La línea es el criterio fijado antes (50 %).</figcaption></figure>
+<figure><img src="nubes.png" alt="Nubes de bloques normales, fallos y episodios con bloques de 5, 10, 30 y 60 minutos"><figcaption>Cuaderno 07. Con cualquier tamaño de ventana, lo normal (gris) queda separado de las averías, y los episodios sin documentar (huecos) caen encima de los fallos.</figcaption></figure>
+</div>
+</section>
+
+<section class="band" id="h3">
+<div class="wrap">
+<div class="h"><span class="tag">H3</span><h2>Las averías empiezan 5-15 minutos antes de la hora del informe</h2></div>
+<div class="two">
+<div>
+<p>En F2 el informe dice 23:30, pero a las 23:15 el compresor entra en carga y ya no para durante 6,7 h. En F3 pasa lo mismo 11,5 min antes y en F4 unos 5 min antes. Seguramente el informe apunta cuándo alguien se dio cuenta.</p>
+<p>Con las etiquetas actuales, esos minutos cuentan como <code>preaviso</code> cuando ya son fallo. Detectar un fallo en marcha es facilísimo, así que el modelo parecería que avisa cuando solo lo está viendo, y las métricas salen infladas.</p>
+<p>Inicios reales: F2 29-05 23:14:56, F3 05-06 09:48:30, F4 15-07 14:25:23. F3 además dura hasta el 08-06 a las 13:07.</p>
+</div>
+<figure><img src="zoom_inicio.png" alt="Corriente del motor las últimas 3 horas antes de cada fallo"><figcaption>Cuaderno 01. Corriente del motor lectura a lectura: los ciclos normales se repiten hasta que una carga ya no termina, antes de la línea negra (la hora del informe).</figcaption></figure>
+</div>
+</div>
+</section>
+
+<section class="band" id="h4">
+<div class="wrap">
+<div class="h"><span class="tag">H4</span><h2>Algunas variables enseñan la estación del año, no el fallo</h2></div>
+<div class="scroll"><table>
+<thead><tr><th>Variable</th><th>Qué pasa</th><th>Propuesta</th></tr></thead>
+<tbody>
+<tr><td><code>Oil_temperature</code></td><td>Sube ~0,64 °C por cada grado de calor en la calle (datos del tiempo de Oporto) y ~1,8 °C por cada 10 % más de carga. Descontado eso, antes de ningún fallo queda nada raro. Como 3 de los 4 fallos son de mayo a julio, el modelo puede aprender "verano = fallo"</td><td>Quitarla, o usarla corregida por clima y carga</td></tr>
+<tr><td><code>DV_pressure</code> en bar</td><td>La DV abierta marca ~0,7 bar en marzo y ~2 bar de abril a junio</td><td>Usar % del tiempo de carga con la DV abierta</td></tr>
+<tr><td>6 señales digitales</td><td><code>Oil_level</code> y <code>Caudal_impulses</code> están rotas; <code>MPG</code>, <code>DV_eletric</code>, <code>Towers</code> y <code>LPS</code> repiten <code>COMP</code> o <code>TP3</code>; <code>Pressure_switch</code> no es fiable</td><td>No usarlas</td></tr>
+<tr><td>Tramos congelados</td><td>Las señales digitales también salen basura ahí (<code>COMP</code> cambia 82 veces por hora frente a 5,4). <code>resumen_hora.parquet</code> calcula el % en carga incluyéndolos</td><td>Excluirlos también de todo lo que use <code>COMP</code></td></tr>
+</tbody></table></div>
+<p style="margin-top:12px">Sobre las ventanas: con 5-10 min se detecta la avería en cuanto empieza; para ver venir algo como F4 funcionan mejor 30-60 min (el día antes de F4 sale raro en el 82 % de sus horas con bloques de 60 min). Un argumento para la Decisión 2: características de varios tamaños.</p>
+</div>
+</section>
+
+<section class="band" id="propuesta">
+<div class="wrap">
+<h2>Qué propongo cambiar antes de entrenar</h2>
+<div class="ask"><ol>
+<li><b>Sacar de <code>normal</code> las 6 averías casi seguras</b> y las 24 h de alrededor: excluirlos del entrenamiento y de la evaluación, o etiquetarlos como fallo. Los 2 dudosos, fuera también.</li>
+<li><b>Adelantar el inicio de F2, F3 y F4</b> a la hora real y <b>alargar F3 hasta el 08-06</b>.</li>
+<li><b>Dar los resultados por tipo de avería</b>: para la DV (F2, F3) el objetivo realista es detectarla en los primeros minutos; anticipar con horas solo es posible en F4.</li>
+<li><b>Quitar o corregir <code>Oil_temperature</code></b>, medir la DV como % de tiempo abierta y no usar las 6 digitales.</li>
+<li>Revisar con A el apartado 2.2 del notebook (allí se interpretaba <code>COMP</code> en los tramos congelados como real).</li>
+</ol></div>
+</div>
+</section>
+
+<section class="band" id="limites">
+<div class="wrap">
+<h2>Límites: lo que no puedo demostrar</h2>
+<ul class="lim">
+<li>No tenemos los registros de mantenimiento: los episodios son fallos "casi seguros" por sus señales, no confirmados por la empresa.</li>
+<li>Son pocos casos: 8 episodios sin documentar independientes y un solo F4. Las pruebas estadísticas quedan en p ≈ 0,01 y la diferencia entre tipos se apoya en un único caso de F4.</li>
+<li>Un modelo más exigente (Random Forest sin "% en carga") solo reconoce 4 de 9 episodios: los más leves, en los que la presión aguanta, se le escapan.</li>
+<li>El clustering general mete todas las averías en un mismo grupo ("cargando sin parar"). Lo que separa F4 es la DV, que medimos nosotros.</li>
+<li>Algunos umbrales (1 h de carga, DV &gt; 0,5 bar, 50 %) son decisiones mías.</li>
+</ul>
+<footer style="margin-top:22px">Todo está en <code>pruebas/Igor_pruebas/</code> (no se sube a GitHub): 01 antes del fallo · 02 F2-F3 ciclo a ciclo · 03 frente a días normales · 04 aceite y clima · 05 clustering de tipos · 06 episodios sin documentar · 07 clustering por ventanas · 08 señales digitales · 09 pruebas de los episodios.</footer>
+</div>
+</section>
+
+<script>
+{
+const EP=[
+["2020-03-06T21:42",1.3,"dv",0,""],["2020-03-12T00:16",11.6,"dv",0,""],["2020-03-27T07:12",4.4,"dv",0,""],
+["2020-03-28T07:22",1.5,"dv",0,""],["2020-03-28T23:05",20.7,"dv",0,""],["2020-04-12T11:50",11.8,"dv",0,""],
+["2020-04-18T00:23",25.5,"dv",1,"F1"],["2020-05-13T13:44",11.2,"dv",0,""],["2020-05-19T22:22",21.4,"dv",0,""],
+["2020-05-29T23:14",6.7,"dv",1,"F2"],["2020-06-03T10:06",1.0,"dv",0,""],["2020-06-05T09:48",47.9,"dv",1,"F3"],
+["2020-06-08T11:48",1.3,"dv",0,""],["2020-07-15T14:25",4.4,"f4",1,"F4"]];
+const MESES=["feb","mar","abr","may","jun","jul","ago","sep"];
+const t0=new Date("2020-02-01T00:00").getTime(),t1=new Date("2020-09-01T00:00").getTime();
+const s=document.getElementById("s");
+const draw=()=>{
+const W=s.clientWidth,H=s.clientHeight,mx=W<520?12:24,y=H*0.56;
+const x=d=>mx+(new Date(d).getTime()-t0)/(t1-t0)*(W-2*mx);
+const r=h=>Math.max(4,Math.sqrt(h)*(W<520?2.2:3.2));
+let g="";
+const a=x("2020-03-05T00:00"),b=x("2020-06-09T00:00");
+g+=`<rect x="${a}" y="${y-46}" width="${b-a}" height="92" fill="var(--dv)" opacity=".09" rx="6"/>`;
+g+=`<text x="${a+8}" y="${y-54}" font-size="13" fill="var(--soft)">Válvula DV estropeada (marzo a junio)</text>`;
+g+=`<line x1="${mx}" x2="${W-mx}" y1="${y}" y2="${y}" stroke="var(--line)" stroke-width="10" stroke-linecap="round"/>`;
+MESES.forEach((m,i)=>{const d=new Date(2020,1+i,1).getTime();const xx=mx+(d-t0)/(t1-t0)*(W-2*mx);
+g+=`<line x1="${xx}" x2="${xx}" y1="${y+12}" y2="${y+20}" stroke="var(--soft)"/>`;
+if(i<7||W>=520)g+=`<text x="${xx+4}" y="${y+40}" font-size="13" fill="var(--soft)">${m}</text>`;});
+EP.slice().sort((p,q)=>q[1]-p[1]).forEach(([d,h,tipo,doc,n])=>{
+const c=tipo==="f4"?"var(--f4)":"var(--dv)",cx=x(d);
+g+=doc?`<circle cx="${cx}" cy="${y}" r="${r(h)}" fill="${c}" stroke="var(--bg)" stroke-width="2"><title>${n}: ${h} h</title></circle>`
+:`<circle cx="${cx}" cy="${y}" r="${r(h)}" fill="var(--bg)" stroke="${c}" stroke-width="2.5"><title>Sin documentar ${d.slice(8,10)}-${d.slice(5,7)}: ${h} h</title></circle>`;});
+const docs=EP.filter(e=>e[3]).map(([d,h,tipo,doc,n])=>({cx:x(d),ty:Math.min(y-r(h)-8,y-22),n,a:"middle",dx:0}));
+docs.forEach((l,i)=>{const nx=docs[i+1];if(nx&&nx.cx-l.cx<34){l.a="end";l.dx=-4;nx.a="start";nx.dx=4;}});
+docs.forEach(l=>{g+=`<text x="${l.cx+l.dx}" y="${l.ty}" text-anchor="${l.a}" font-size="15" font-weight="800" fill="var(--ink)">${l.n}</text>`;});
+const f4=x("2020-07-15T14:25");
+g+=`<text x="${f4}" y="${y+70}" text-anchor="middle" font-size="13" fill="var(--soft)">${W<520?"avisa":"la única que avisa"}</text>`;
+s.setAttribute("viewBox",`0 0 ${W} ${H}`);s.innerHTML=g;};
+const ro=new ResizeObserver(draw);ro.observe(s);draw();
+}
+</script>
+</body>
+</html>

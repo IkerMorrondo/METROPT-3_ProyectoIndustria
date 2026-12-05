@@ -2,6 +2,8 @@
 __pycache__/
 *.pyc
 .ipynb_checkpoints/
-pruebas/
+# pruebas: se suben notebooks e informe, pero no los datos pesados
+pruebas/**/*.parquet
+.DS_Store
 data/*
 !data/.gitkeep
