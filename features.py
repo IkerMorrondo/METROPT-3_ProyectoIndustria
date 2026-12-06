@@ -18,8 +18,16 @@ COLUMNAS_CARACT = ([f"{s}_{e}" for s in SENALES for e in ESTADISTICOS]
 
 # Selección provisional del apartado 4.6: se quitan las 6 características redundantes
 # (correlación >= 0,90 con otra de mayor importancia). Las 32 siguen en data/features.parquet.
-QUITADAS = ["TP2_media", "H1_media", "H1_max", "DV_pressure_max",
+QUITADAS = ["TP2_media", "TP2_std", "H1_std", "H1_max",
             "Oil_temperature_media", "Oil_temperature_tendencia"]
+
+# Característica de contexto (apartado 4.8): minutos que lleva el compresor en carga continua al
+# final de la ventana, con tope. Mira más atrás que la ventana, así que la API necesitaría
+# MIN_HISTORIA_MIN minutos de lecturas anteriores. Va aparte de las 32 de COLUMNAS_CARACT (que son
+# las del análisis de 4.3 a 4.6) y no está en la selección: no ayuda a anticipar los fallos (4.8).
+MAX_CARGA_SEGUIDA_MIN = 60
+MIN_HISTORIA_MIN = MAX_CARGA_SEGUIDA_MIN   # minutos de lecturas anteriores que necesita la API
+COLUMNAS_CONTEXTO = ["min_carga_seguida"]
 COLUMNAS_SELECCION = [c for c in COLUMNAS_CARACT if c not in QUITADAS]
 
 LECTURAS_POR_MINUTO = 6          # una lectura cada 10 s
@@ -32,8 +40,26 @@ def _pendiente(t, x):
     return float((t_c * (x - x.mean())).sum() / (t_c ** 2).sum())
 
 
-def caracteristicas_ventana(v):
-    """Características de UNA ventana. `v` es un DataFrame con timestamp, COMP y las SENALES."""
+def _minutos_en_carga(v):
+    """Minutos que lleva el compresor en carga (COMP = 0) al final de `v`, con tope."""
+    carga = (1 - v["COMP"].to_numpy()) == 1
+    if not carga[-1]:
+        return 0.0
+    n = len(carga)
+    k = n - 1
+    while k > 0 and carga[k - 1]:
+        k -= 1
+    minutos = (v["timestamp"].iloc[-1] - v["timestamp"].iloc[k]).total_seconds() / 60
+    return float(min(minutos, MAX_CARGA_SEGUIDA_MIN))
+
+
+def caracteristicas_ventana(v, historia=None):
+    """Características de UNA ventana. `v` es un DataFrame con timestamp, COMP y las SENALES.
+
+    `historia` son las lecturas anteriores a la ventana, seguidas y del mismo tramo (hasta
+    MAX_CARGA_SEGUIDA_MIN minutos): solo sirven para `min_carga_seguida`. Sin historia, esa
+    característica solo ve la ventana.
+    """
     t = (v["timestamp"] - v["timestamp"].iloc[0]).dt.total_seconds().to_numpy() / 60
     car = {}
     for s in SENALES:
@@ -46,6 +72,8 @@ def caracteristicas_ventana(v):
     carga = 1 - v["COMP"].to_numpy()
     car["pct_carga"] = float(carga.mean() * 100)
     car["inicios_carga"] = int(((carga[1:] == 1) & (carga[:-1] == 0)).sum())
+    todas = v if historia is None or len(historia) == 0 else pd.concat([historia, v])
+    car["min_carga_seguida"] = _minutos_en_carga(todas)
     return car
 
 
@@ -54,7 +82,8 @@ def construir_ventanas(df, minutos, paso_min=1):
 
     `df` debe tener: timestamp, segmento, congelado, etiqueta, COMP y las SENALES
     (y, si existe, la columna bloque). Cada ventana se calcula dentro de un segmento.
-    Se descartan las ventanas incompletas y las que contienen lecturas congeladas o de fallo.
+    Se descartan las ventanas incompletas y las que contienen lecturas congeladas, de fallo o
+    dudosas (episodios de carga larga sin documentar y su margen, apartado 3.1 del notebook).
     La etiqueta de la ventana es la de su última lectura.
     """
     extras = [c for c in ["bloque"] if c in df.columns]
@@ -65,8 +94,14 @@ def construir_ventanas(df, minutos, paso_min=1):
     d["en_carga"] = (1 - d["COMP"]).astype(float)
     mismo_seg = d["segmento"] == d["segmento"].shift()
     d["inicio_carga"] = ((d["en_carga"] == 1) & (d["en_carga"].shift() == 0) & mismo_seg).astype(float)
-    d["malo"] = (d["congelado"] | (d["etiqueta"] == "fallo")).astype(float)
+    d["malo"] = (d["congelado"] | d["etiqueta"].isin(["fallo", "dudoso"])).astype(float)
     d["uno"] = 1.0
+    # Minutos seguidos en carga hasta cada lectura (se reinicia al cambiar de segmento)
+    nueva_racha = (d["en_carga"] != d["en_carga"].shift()) | ~mismo_seg
+    inicio_racha = d.groupby(nueva_racha.cumsum())["timestamp"].transform("min")
+    d["min_carga_seguida"] = np.where(d["en_carga"] == 1,
+                                      (d["timestamp"] - inicio_racha).dt.total_seconds() / 60, 0.0)
+    d["min_carga_seguida"] = d["min_carga_seguida"].clip(upper=MAX_CARGA_SEGUIDA_MIN)
     # Tiempo en minutos desde el inicio del segmento (para la pendiente)
     d["t"] = (d["timestamp"] - d.groupby("segmento")["timestamp"].transform("min")).dt.total_seconds() / 60
     d["t2"] = d["t"] ** 2
@@ -110,18 +145,21 @@ def construir_ventanas(df, minutos, paso_min=1):
     inicio_primera = d["inicio_carga"].to_numpy()[np.clip(primera, 0, None)]
     inicios = suma["inicio_carga"].to_numpy() - inicio_primera
     salida["inicios_carga"] = inicios[valida.to_numpy()].round().astype(int)
+    salida["min_carga_seguida"] = d.loc[valida, "min_carga_seguida"]
     return salida.reset_index(drop=True)
 
 
 # ---------------------------------------------------------------------------
 # Datos para la app de Streamlit (parte de datos)
 # ---------------------------------------------------------------------------
-# Intervalos de los 4 fallos de aire (los publica el dataset): inicio y fin
+# Intervalos de los 4 fallos de aire con su inicio y fin REALES (apartado 1.10 del notebook): el
+# compresor entra en carga continua antes de la hora del informe en F2, F3 y F4, y en F1 y F3
+# sigue cargado después de la hora de fin del informe
 FALLOS_INTERVALOS = [
-    (1, "2020-04-18 00:00", "2020-04-18 23:59"),
-    (2, "2020-05-29 23:30", "2020-05-30 06:00"),
-    (3, "2020-06-05 10:00", "2020-06-07 14:30"),
-    (4, "2020-07-15 14:30", "2020-07-15 19:00"),
+    (1, "2020-04-18 00:00:00", "2020-04-19 01:55:36"),
+    (2, "2020-05-29 23:14:56", "2020-05-30 06:00:00"),
+    (3, "2020-06-05 09:48:30", "2020-06-08 13:07:12"),
+    (4, "2020-07-15 14:25:23", "2020-07-15 19:00:00"),
 ]
 
 
@@ -129,17 +167,18 @@ def resumen_por_hora(df):
     """Resumen de las lecturas por hora, para que la app no necesite el CSV (que pesa mucho).
 
     `df` debe tener timestamp, COMP, congelado, etiqueta y las SENALES. Devuelve una fila por
-    hora con la media de cada señal, el % de tiempo en carga, el % de lecturas congeladas y el
-    % de lecturas dentro de un fallo. Las medias de las señales ignoran las lecturas congeladas."""
+    hora con la media de cada señal, el % de tiempo en carga, el % de lecturas congeladas, el %
+    dentro de un fallo y el % dudoso. En los tramos congelados el sistema repite el último valor
+    de las señales analógicas y `COMP` cambia sin sentido (82 veces por hora, frente a 5 en el
+    resto), así que esas lecturas no entran en ninguna media, ni en `pct_carga`."""
     d = df[["timestamp", "COMP", "congelado", "etiqueta"] + SENALES].copy()
     d["hora"] = d["timestamp"].dt.floor("h")
     d["en_carga"] = (1 - d["COMP"]).astype(float) * 100
-    d["congelado"] = d["congelado"].astype(float) * 100
-    d["fallo"] = (d["etiqueta"] == "fallo").astype(float) * 100
-    # las lecturas congeladas repiten el último valor: no entran en las medias de las señales
-    d.loc[d["congelado"] > 0, SENALES] = np.nan
-    salida = d.groupby("hora").agg({**{s: "mean" for s in SENALES},
-                                    "en_carga": "mean", "congelado": "mean", "fallo": "mean",
-                                    "timestamp": "size"})
-    return salida.rename(columns={"en_carga": "pct_carga", "congelado": "pct_congelado",
-                                  "fallo": "pct_fallo", "timestamp": "lecturas"}).reset_index()
+    d["pct_congelado"] = d["congelado"].astype(float) * 100
+    d["pct_fallo"] = (d["etiqueta"] == "fallo").astype(float) * 100
+    d["pct_dudoso"] = (d["etiqueta"] == "dudoso").astype(float) * 100
+    d.loc[d["congelado"], SENALES + ["en_carga"]] = np.nan
+    salida = d.groupby("hora").agg({**{s: "mean" for s in SENALES}, "en_carga": "mean",
+                                    "pct_congelado": "mean", "pct_fallo": "mean",
+                                    "pct_dudoso": "mean", "timestamp": "size"})
+    return salida.rename(columns={"en_carga": "pct_carga", "timestamp": "lecturas"}).reset_index()
