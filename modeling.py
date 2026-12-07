@@ -398,3 +398,57 @@ def validar_regla_deteccion(ventanas, fallos, regla_min=30, persistencia=3, zona
                                       persistencia, zona_h, _alarmas_regla(prueba, regla_min)))
         filas.append(fila)
     return pd.DataFrame(filas)
+
+
+# ----------------------------------------------------------------------------------------------
+# Coste de los errores (5.7)
+# ----------------------------------------------------------------------------------------------
+def curva_costes(ventanas, fallos, esp, umbrales, persistencia=3, zona_h=12, semilla=0, regla_min=None,
+                 limite_min=60):
+    """Fallos no detectados y falsas alarmas para cada umbral, con predicciones fuera de muestra.
+
+    Para cada fallo se entrena con los demás (como en `validar_deteccion`) y se puntúa el bloque
+    de prueba UNA vez; después se cuentan las alarmas con cada umbral. Un fallo cuenta como
+    detectado **a tiempo** si salta alguna alarma entre `zona_h` horas antes de su inicio y
+    `limite_min` minutos después (avisar tarde equivale a no avisar: es un supuesto nuestro). Las
+    alarmas fuera de la zona y del fallo son falsas. Devuelve una fila por umbral y fallo.
+    """
+    inicios = dict(zip(fallos["fallo"], fallos["inicio"]))
+    fines = dict(zip(fallos["fallo"], fallos["fin"]))
+    puntuaciones = {}
+    for k in BLOQUES_DETECCION:
+        entrena_m, prueba_m = particion(ventanas, k)
+        entrenamiento = ventanas[entrena_m & (ventanas["etiqueta"] != "preaviso")]
+        modelo = entrenar(esp, entrenamiento, semilla, positiva="fallo")
+        prueba = ventanas[prueba_m].sort_values("timestamp")
+        puntuaciones[k] = (prueba, puntuar(modelo, prueba, esp))
+    filas = []
+    for u in umbrales:
+        for k, (prueba, p) in puntuaciones.items():
+            alarmas = inicios_alarma(prueba["timestamp"], p >= u, persistencia)
+            if regla_min:
+                alarmas = alarmas.union(_alarmas_regla(prueba, regla_min))
+            z0 = inicios[k] - pd.Timedelta(hours=zona_h)
+            dentro = (alarmas >= z0) & (alarmas <= fines[k])
+            a_tiempo = (alarmas >= z0) & (alarmas <= inicios[k] + pd.Timedelta(minutes=limite_min))
+            t = prueba["timestamp"]
+            normales = ((prueba["etiqueta"] == "normal") & ~((t >= z0) & (t < inicios[k]))).sum()
+            primera = alarmas[(alarmas >= inicios[k]) & (alarmas <= fines[k])]
+            retraso = (primera.min() - inicios[k]).total_seconds() / 60 if len(primera) else np.nan
+            filas.append({"umbral": float(u), "fallo": k, "detectado": bool(a_tiempo.any()),
+                          "retraso (min)": min(retraso, limite_min) if retraso == retraso else limite_min,
+                          "falsas alarmas": int((~dentro).sum()),
+                          "semanas normales": normales / MIN_POR_SEMANA})
+    return pd.DataFrame(filas)
+
+
+def coste_por_umbral(curva, coste_fn, coste_fp, coste_minuto=0.0):
+    """Coste total por umbral: `coste_fn` por fallo no detectado a tiempo, `coste_fp` por falsa
+    alarma y `coste_minuto` por cada minuto de retraso en detectar (con tope en `limite_min`)."""
+    g = curva.groupby("umbral").agg(no_detectados=("detectado", lambda x: int((~x).sum())),
+                                    falsas_alarmas=("falsas alarmas", "sum"),
+                                    retraso_total_min=("retraso (min)", "sum"),
+                                    semanas_normales=("semanas normales", "sum"))
+    g["coste"] = (coste_fn * g["no_detectados"] + coste_fp * g["falsas_alarmas"]
+                  + coste_minuto * g["retraso_total_min"])
+    return g
