@@ -111,7 +111,7 @@ def caracteristicas_ventana(v, historia=None):
     return car
 
 
-def construir_ventanas(df, minutos, paso_min=1):
+def construir_ventanas(df, minutos, paso_min=1, incluir_fallo=False):
     """Una fila por ventana de `minutos` minutos que avanza `paso_min` minutos.
 
     `df` debe tener: timestamp, segmento, congelado, etiqueta, COMP y las SENALES
@@ -119,7 +119,12 @@ def construir_ventanas(df, minutos, paso_min=1):
     Se descartan las ventanas incompletas y las que contienen lecturas congeladas, de fallo o
     dudosas (episodios de carga larga sin documentar y su margen, apartado 3.1 del notebook).
     La etiqueta de la ventana es la de su última lectura.
+    Con `incluir_fallo=True` las lecturas de fallo ya no se descartan: salen ventanas con
+    etiqueta `fallo` (las que acaban dentro de un fallo), para detectar el fallo ya en curso (5.5).
+    Por defecto es False y todo queda igual que antes.
     """
+    malos = ["dudoso"] if incluir_fallo else ["fallo", "dudoso"]
+    admitidas = ["normal", "preaviso", "fallo"] if incluir_fallo else ["normal", "preaviso"]
     extras = [c for c in ["bloque"] if c in df.columns]
     d = df[["timestamp", "segmento", "congelado", "etiqueta", "COMP"] + SENALES + extras].copy()
     d = d.reset_index(drop=True)
@@ -129,6 +134,8 @@ def construir_ventanas(df, minutos, paso_min=1):
     mismo_seg = d["segmento"] == d["segmento"].shift()
     d["inicio_carga"] = ((d["en_carga"] == 1) & (d["en_carga"].shift() == 0) & mismo_seg).astype(float)
     d["malo"] = (d["congelado"] | d["etiqueta"].isin(["fallo", "dudoso"])).astype(float)
+    d["malo_ventana"] = (d["congelado"] | d["etiqueta"].isin(malos)).astype(float)
+    d["es_fallo"] = (d["etiqueta"] == "fallo").astype(float)
     d["uno"] = 1.0
     # Minutos seguidos en carga hasta cada lectura (se reinicia al cambiar de segmento)
     nueva_racha = (d["en_carga"] != d["en_carga"].shift()) | ~mismo_seg
@@ -156,7 +163,7 @@ def construir_ventanas(df, minutos, paso_min=1):
     for s in SENALES:
         d[f"{s}_xt"] = d[s] * d["t"]
 
-    columnas = (SENALES + ["en_carga", "inicio_carga", "malo", "uno", "t", "t2"]
+    columnas = (SENALES + ["en_carga", "inicio_carga", "malo_ventana", "es_fallo", "uno", "t", "t2"]
                 + [f"{s}_xt" for s in SENALES])
     rodante = d.set_index("timestamp").groupby("segmento")[columnas].rolling(f"{minutos}min")
 
@@ -165,15 +172,17 @@ def construir_ventanas(df, minutos, paso_min=1):
     minimo = rodante[SENALES].min().reset_index(drop=True)
     maximo = rodante[SENALES].max().reset_index(drop=True)
     suma = rodante[["inicio_carga", "uno"]].sum().reset_index(drop=True)
-    malo = rodante[["malo"]].max().reset_index(drop=True)
+    malo = rodante[["malo_ventana", "es_fallo"]].max().reset_index(drop=True)
 
     # Una ventana cada `paso_min` minutos, y solo si está completa y limpia
     paso = LECTURAS_POR_MINUTO * paso_min
     esperadas = minutos * LECTURAS_POR_MINUTO
     valida = ((d.index % paso == 0)
               & (suma["uno"] >= MINIMO_LECTURAS * esperadas)
-              & (malo["malo"] == 0)
-              & d["etiqueta"].isin(["normal", "preaviso"]))
+              & (malo["malo_ventana"] == 0)
+              # con incluir_fallo, una ventana que acaba fuera del fallo no puede contener lecturas de fallo
+              & ((d["etiqueta"] == "fallo") | (malo["es_fallo"] == 0))
+              & d["etiqueta"].isin(admitidas))
 
     salida = d.loc[valida, ["timestamp", "segmento"] + extras + ["etiqueta"]].copy()
     salida["ventana_min"] = minutos

@@ -17,9 +17,10 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 from sklearn.decomposition import PCA
-from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
+from sklearn.ensemble import HistGradientBoostingClassifier, IsolationForest, RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import average_precision_score, roc_auc_score
+from sklearn.neural_network import MLPClassifier
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
@@ -37,7 +38,7 @@ MIN_POR_SEMANA = 7 * 24 * 60  # las ventanas salen una por minuto
 class Especificacion:
     """Un experimento = algoritmo + características + PCA + forma de tratar el desbalanceo."""
     nombre: str
-    algoritmo: str = "logistica"        # "logistica", "bosque" o "hgb"
+    algoritmo: str = "logistica"        # "logistica", "bosque", "hgb", "mlp" o "iforest"
     columnas: tuple = tuple(COLUMNAS_SELECCION)
     pca: float | None = None            # fracción de varianza a conservar (p. ej. 0.95); None = sin PCA
     desbalanceo: str = "submuestreo"    # "pesos" (class_weight) o "submuestreo" (de las normales)
@@ -62,6 +63,13 @@ def crear_modelo(esp, semilla=0):
         clf = HistGradientBoostingClassifier(
             max_depth=4, learning_rate=0.05, max_iter=200, min_samples_leaf=40,
             class_weight=peso, random_state=semilla)
+    elif esp.algoritmo == "mlp":
+        # red pequeña; sin pesos (MLPClassifier no los admite), por eso se usa con submuestreo
+        clf = MLPClassifier(hidden_layer_sizes=(32, 16), alpha=1e-3, max_iter=300,
+                            early_stopping=True, random_state=semilla)
+    elif esp.algoritmo == "iforest":
+        # detector de anomalías: no usa etiquetas, se ajusta solo con ventanas normales
+        clf = IsolationForest(n_estimators=200, max_samples=1024, random_state=semilla, n_jobs=-1)
     else:
         raise ValueError(f"Algoritmo desconocido: {esp.algoritmo}")
     pasos = [("escala", StandardScaler())]
@@ -97,27 +105,42 @@ def particion(ventanas, k, purga_h=PURGA_H):
     return entrena, prueba
 
 
-def _submuestrear(entrenamiento, ratio, semilla):
-    """Todas las ventanas de preaviso y `ratio` normales por cada una (al azar)."""
-    pos = entrenamiento[entrenamiento["etiqueta"] == "preaviso"]
+def _submuestrear(entrenamiento, ratio, semilla, positiva="preaviso"):
+    """Todas las ventanas positivas y `ratio` normales por cada una (al azar)."""
+    pos = entrenamiento[entrenamiento["etiqueta"] == positiva]
     neg = entrenamiento[entrenamiento["etiqueta"] == "normal"]
     n = min(len(neg), ratio * len(pos))
     return pd.concat([pos, neg.sample(n, random_state=semilla)])
 
 
-def entrenar(esp, entrenamiento, semilla=0):
-    """Ajusta el pipeline con el entrenamiento (nunca con la prueba). Devuelve None si no hay preaviso."""
-    if (entrenamiento["etiqueta"] == "preaviso").sum() == 0:
+def entrenar(esp, entrenamiento, semilla=0, positiva="preaviso"):
+    """Ajusta el pipeline con el entrenamiento (nunca con la prueba). Devuelve None si no hay positivas.
+
+    `positiva` es la etiqueta que se quiere detectar: `preaviso` (anticipar, 5.2-5.4) o `fallo`
+    (detectar el fallo ya en curso, 5.5).
+    """
+    if esp.algoritmo == "iforest":
+        # sin etiquetas: solo ventanas normales (hasta 60.000, al azar, para ir rápido)
+        normales = entrenamiento[entrenamiento["etiqueta"] == "normal"]
+        if len(normales) == 0:
+            return None
+        datos = normales.sample(min(len(normales), 60000), random_state=semilla)
+        modelo = crear_modelo(esp, semilla)
+        modelo.fit(datos[list(esp.columnas)])
+        return modelo
+    if (entrenamiento["etiqueta"] == positiva).sum() == 0:
         return None
-    datos = (_submuestrear(entrenamiento, esp.ratio, semilla)
+    datos = (_submuestrear(entrenamiento, esp.ratio, semilla, positiva)
              if esp.desbalanceo == "submuestreo" else entrenamiento)
     modelo = crear_modelo(esp, semilla)
-    modelo.fit(datos[list(esp.columnas)], datos["etiqueta"] == "preaviso")
+    modelo.fit(datos[list(esp.columnas)], datos["etiqueta"] == positiva)
     return modelo
 
 
 def puntuar(modelo, df, esp):
-    """Probabilidad de preaviso de cada ventana."""
+    """Probabilidad de preaviso de cada ventana (en el Isolation Forest, su puntuación de anomalía)."""
+    if esp.algoritmo == "iforest":
+        return -modelo.score_samples(df[list(esp.columnas)])   # más alto = más raro
     return modelo.predict_proba(df[list(esp.columnas)])[:, 1]
 
 
@@ -159,7 +182,7 @@ def elegir_umbral(ts, puntuacion, objetivo_fa_semana, persistencia, minutos_norm
 
 
 def umbral_por_oof(entrenamiento, esp, objetivo_fa_semana=0.5, persistencia=3, semilla=0,
-                   purga_h=PURGA_H, inicios=(), zona_h=0):
+                   purga_h=PURGA_H, inicios=(), zona_h=0, positiva="preaviso"):
     """Elige el umbral SOLO con el entrenamiento: validación interna por bloques (leave-one-block-out).
 
     Para cada bloque del entrenamiento se ajusta el modelo con los demás (con margen de 24 h) y se
@@ -174,7 +197,7 @@ def umbral_por_oof(entrenamiento, esp, objetivo_fa_semana=0.5, persistencia=3, s
         fuera = entrenamiento["bloque"] == b
         ini, fin = entrenamiento.loc[fuera, "timestamp"].min(), entrenamiento.loc[fuera, "timestamp"].max()
         interno = entrenamiento[~fuera & ~_purgar(entrenamiento, ini, fin, purga_h)]
-        modelo = entrenar(esp, interno, semilla)
+        modelo = entrenar(esp, interno, semilla, positiva)
         if modelo is None:
             continue
         normales = entrenamiento[fuera & (entrenamiento["etiqueta"] == "normal")]
@@ -284,3 +307,94 @@ def latencia_en_fallo(modelo, esp, ventanas_fallo, umbral, inicio_fallo, persist
     al = inicios_alarma(v["timestamp"], puntuar(modelo, v, esp) >= umbral, persistencia)
     al = al[al >= inicio_fallo]
     return (al.min() - inicio_fallo).total_seconds() / 60 if len(al) else np.nan
+
+
+# ----------------------------------------------------------------------------------------------
+# Detección del fallo en curso (5.5)
+# ----------------------------------------------------------------------------------------------
+BLOQUES_DETECCION = (1, 2, 3, 4)   # aquí los 4 fallos sirven de prueba: todos tienen ventanas dentro
+
+
+def evaluar_deteccion(prueba, puntuacion, umbral, inicio, fin, persistencia=3, zona_h=12, extra=None):
+    """Métricas de la detección de un fallo (`prueba` con ventanas normal, preaviso y fallo).
+
+    - AUC y AP: ventanas `fallo` frente a `normal`.
+    - Latencia (min): desde el inicio real hasta la primera alarma DENTRO del fallo (NaN si no salta).
+    - Antelación (h): si salta una alarma en las `zona_h` horas previas al inicio (solo F4 la tiene).
+    - Falsas alarmas por semana: alarmas fuera de la zona y del fallo, sobre ventanas `normal`.
+    - `extra`: instantes de alarma de otra regla que se suman a las del modelo (detector combinado).
+    """
+    prueba = prueba.assign(_p=puntuacion).sort_values("timestamp")
+    y = prueba["etiqueta"] == "fallo"
+    ok = prueba["etiqueta"].isin(["normal", "fallo"])
+    out = {"AUC": roc_auc_score(y[ok], prueba.loc[ok, "_p"]) if y.any() else np.nan,
+           "AP": average_precision_score(y[ok], prueba.loc[ok, "_p"]) if y.any() else np.nan}
+    alarmas = inicios_alarma(prueba["timestamp"], prueba["_p"].to_numpy() >= umbral, persistencia)
+    if extra is not None:
+        alarmas = alarmas.union(pd.DatetimeIndex(extra))
+    z0 = inicio - pd.Timedelta(hours=zona_h)
+    dentro = alarmas[(alarmas >= inicio) & (alarmas <= fin)]
+    antes = alarmas[(alarmas >= z0) & (alarmas < inicio)]
+    fuera = alarmas[(alarmas < z0) | (alarmas > fin)]
+    t = prueba["timestamp"]
+    normales = ((prueba["etiqueta"] == "normal") & ~((t >= z0) & (t < inicio))).sum()
+    sem = max(normales / MIN_POR_SEMANA, 1e-9)
+    out.update({
+        "umbral": umbral,
+        "detecta": len(dentro) > 0 or len(antes) > 0,
+        "latencia (min)": (dentro.min() - inicio).total_seconds() / 60 if len(dentro) else np.nan,
+        "avisa antes": len(antes) > 0,
+        "antelación (h)": (inicio - antes.min()).total_seconds() / 3600 if len(antes) else np.nan,
+        "falsas alarmas": len(fuera),
+        "semanas normales": normales / MIN_POR_SEMANA,
+        "falsas alarmas/semana": len(fuera) / sem,
+    })
+    return out
+
+
+def _alarmas_regla(prueba, regla_min):
+    """Alarmas de la regla base (4.8): `regla_min` minutos seguidos en carga al final de la ventana."""
+    pr = prueba.sort_values("timestamp")
+    return inicios_alarma(pr["timestamp"], (pr["min_carga_seguida"] >= regla_min).to_numpy(), 1)
+
+
+def validar_deteccion(ventanas, fallos, esp, objetivo_fa_semana=0.5, persistencia=3, zona_h=12,
+                      semilla=0, regla_min=None):
+    """Valida la detección del fallo en curso con leave-one-failure-out (los 4 fallos).
+
+    `ventanas` viene de `construir_ventanas(..., incluir_fallo=True)`. Se entrena con `normal`
+    frente a `fallo` (las de `preaviso` quedan fuera del entrenamiento: no son normales ni fallo).
+    El umbral sale solo del entrenamiento, como en `validar`. Devuelve una fila por fallo.
+    Con `regla_min` (p. ej. 30) el detector es combinado: salta si lo hace el modelo O la regla de
+    `regla_min` minutos seguidos en carga.
+    """
+    inicios = dict(zip(fallos["fallo"], fallos["inicio"]))
+    fines = dict(zip(fallos["fallo"], fallos["fin"]))
+    filas = []
+    for k in BLOQUES_DETECCION:
+        entrena_m, prueba_m = particion(ventanas, k)
+        entrenamiento = ventanas[entrena_m & (ventanas["etiqueta"] != "preaviso")]
+        prueba = ventanas[prueba_m]
+        umbral = umbral_por_oof(entrenamiento, esp, objetivo_fa_semana, persistencia, semilla,
+                                inicios=list(inicios.values()), zona_h=zona_h, positiva="fallo")
+        modelo = entrenar(esp, entrenamiento, semilla, positiva="fallo")
+        fila = {"experimento": esp.nombre, "fallo": k}
+        extra = _alarmas_regla(prueba, regla_min) if regla_min else None
+        fila.update(evaluar_deteccion(prueba, puntuar(modelo, prueba, esp), umbral, inicios[k],
+                                      fines[k], persistencia, zona_h, extra))
+        filas.append(fila)
+    return pd.DataFrame(filas)
+
+
+def validar_regla_deteccion(ventanas, fallos, regla_min=30, persistencia=3, zona_h=12):
+    """La regla base sola, evaluada con las mismas ventanas y métricas que `validar_deteccion`."""
+    inicios = dict(zip(fallos["fallo"], fallos["inicio"]))
+    fines = dict(zip(fallos["fallo"], fallos["fin"]))
+    filas = []
+    for k in BLOQUES_DETECCION:
+        prueba = ventanas[ventanas["bloque"] == k]
+        fila = {"experimento": f"regla T = {regla_min}", "fallo": k}
+        fila.update(evaluar_deteccion(prueba, np.zeros(len(prueba)), 1.0, inicios[k], fines[k],
+                                      persistencia, zona_h, _alarmas_regla(prueba, regla_min)))
+        filas.append(fila)
+    return pd.DataFrame(filas)
