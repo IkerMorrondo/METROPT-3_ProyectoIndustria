@@ -27,7 +27,17 @@ QUITADAS = ["TP2_media", "TP2_std", "H1_std", "H1_max",
 # las del análisis de 4.3 a 4.6) y no está en la selección: no ayuda a anticipar los fallos (4.8).
 MAX_CARGA_SEGUIDA_MIN = 60
 MIN_HISTORIA_MIN = MAX_CARGA_SEGUIDA_MIN   # minutos de lecturas anteriores que necesita la API
-COLUMNAS_CONTEXTO = ["min_carga_seguida"]
+COLUMNAS_CONTEXTO = ["min_carga_seguida", "ctx_carga"]
+
+# Característica de contexto del apartado 4.9: cuánto más tiempo ha estado el compresor en carga en la
+# última hora que en las CTX_REF_H horas anteriores (en puntos porcentuales de tiempo en carga). Se
+# calcula solo si hay lecturas suficientes en los dos tramos (al menos la mitad de lo esperado) y
+# sin contar las lecturas congeladas, de fallo ni dudosas. La API necesitaría MIN_HISTORIA_CTX_MIN
+# minutos de lecturas anteriores a la ventana (unas 13 horas).
+CTX_RECIENTE_MIN = 60
+CTX_REF_H = 12
+CTX_MIN_FRACCION = 0.5
+MIN_HISTORIA_CTX_MIN = CTX_RECIENTE_MIN + CTX_REF_H * 60
 COLUMNAS_SELECCION = [c for c in COLUMNAS_CARACT if c not in QUITADAS]
 
 LECTURAS_POR_MINUTO = 6          # una lectura cada 10 s
@@ -53,12 +63,35 @@ def _minutos_en_carga(v):
     return float(min(minutos, MAX_CARGA_SEGUIDA_MIN))
 
 
+def _ctx_carga(todas):
+    """`ctx_carga` al final de `todas` (lecturas seguidas del mismo tramo, ordenadas por tiempo).
+
+    Devuelve NaN si no hay lecturas suficientes. Si `todas` trae las columnas `congelado` o
+    `etiqueta`, no cuenta las lecturas congeladas, de fallo ni dudosas (como `construir_ventanas`).
+    """
+    t_fin = todas["timestamp"].iloc[-1]
+    carga = (1 - todas["COMP"].to_numpy(dtype=float)) * 100
+    util = np.ones(len(todas), dtype=bool)
+    if "congelado" in todas.columns:
+        util &= ~todas["congelado"].to_numpy(dtype=bool)
+    if "etiqueta" in todas.columns:
+        util &= ~todas["etiqueta"].isin(["fallo", "dudoso"]).to_numpy()
+    edad = (t_fin - todas["timestamp"]).dt.total_seconds().to_numpy() / 60
+    reciente = util & (edad < CTX_RECIENTE_MIN)
+    previa = util & (edad >= CTX_RECIENTE_MIN) & (edad < MIN_HISTORIA_CTX_MIN)
+    if (reciente.sum() < CTX_MIN_FRACCION * CTX_RECIENTE_MIN * LECTURAS_POR_MINUTO
+            or previa.sum() < CTX_MIN_FRACCION * CTX_REF_H * 60 * LECTURAS_POR_MINUTO):
+        return float("nan")
+    return float(carga[reciente].mean() - carga[previa].mean())
+
+
 def caracteristicas_ventana(v, historia=None):
     """Características de UNA ventana. `v` es un DataFrame con timestamp, COMP y las SENALES.
 
-    `historia` son las lecturas anteriores a la ventana, seguidas y del mismo tramo (hasta
-    MAX_CARGA_SEGUIDA_MIN minutos): solo sirven para `min_carga_seguida`. Sin historia, esa
-    característica solo ve la ventana.
+    `historia` son las lecturas anteriores a la ventana, seguidas y del mismo tramo: solo sirven
+    para las dos columnas de contexto (`min_carga_seguida` mira hasta MAX_CARGA_SEGUIDA_MIN minutos
+    atrás y `ctx_carga` hasta MIN_HISTORIA_CTX_MIN). Sin historia, la primera solo ve la ventana y
+    la segunda sale NaN.
     """
     t = (v["timestamp"] - v["timestamp"].iloc[0]).dt.total_seconds().to_numpy() / 60
     car = {}
@@ -74,6 +107,7 @@ def caracteristicas_ventana(v, historia=None):
     car["inicios_carga"] = int(((carga[1:] == 1) & (carga[:-1] == 0)).sum())
     todas = v if historia is None or len(historia) == 0 else pd.concat([historia, v])
     car["min_carga_seguida"] = _minutos_en_carga(todas)
+    car["ctx_carga"] = _ctx_carga(todas)
     return car
 
 
@@ -102,6 +136,20 @@ def construir_ventanas(df, minutos, paso_min=1):
     d["min_carga_seguida"] = np.where(d["en_carga"] == 1,
                                       (d["timestamp"] - inicio_racha).dt.total_seconds() / 60, 0.0)
     d["min_carga_seguida"] = d["min_carga_seguida"].clip(upper=MAX_CARGA_SEGUIDA_MIN)
+    # Contexto de carga: última hora menos las CTX_REF_H horas anteriores, sin contar lecturas malas
+    util = d["malo"] == 0
+    d["carga_util"] = np.where(util, d["en_carga"] * 100, 0.0)
+    d["util"] = util.astype(float)
+    ctx = d.set_index("timestamp").groupby("segmento")[["carga_util", "util"]]
+    rec_suma = ctx.rolling(f"{CTX_RECIENTE_MIN}min").sum().reset_index(drop=True)
+    tot_suma = ctx.rolling(f"{MIN_HISTORIA_CTX_MIN}min").sum().reset_index(drop=True)
+    n_rec = rec_suma["util"]
+    n_prev = tot_suma["util"] - n_rec
+    ctx_carga = (rec_suma["carga_util"] / n_rec.replace(0, np.nan)
+                 - (tot_suma["carga_util"] - rec_suma["carga_util"]) / n_prev.replace(0, np.nan))
+    ctx_valido = ((n_rec >= CTX_MIN_FRACCION * CTX_RECIENTE_MIN * LECTURAS_POR_MINUTO)
+                  & (n_prev >= CTX_MIN_FRACCION * CTX_REF_H * 60 * LECTURAS_POR_MINUTO))
+    d["ctx_carga"] = ctx_carga.where(ctx_valido).to_numpy()
     # Tiempo en minutos desde el inicio del segmento (para la pendiente)
     d["t"] = (d["timestamp"] - d.groupby("segmento")["timestamp"].transform("min")).dt.total_seconds() / 60
     d["t2"] = d["t"] ** 2
@@ -146,6 +194,7 @@ def construir_ventanas(df, minutos, paso_min=1):
     inicios = suma["inicio_carga"].to_numpy() - inicio_primera
     salida["inicios_carga"] = inicios[valida.to_numpy()].round().astype(int)
     salida["min_carga_seguida"] = d.loc[valida, "min_carga_seguida"]
+    salida["ctx_carga"] = d.loc[valida, "ctx_carga"]
     return salida.reset_index(drop=True)
 
 

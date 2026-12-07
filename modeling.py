@@ -7,11 +7,12 @@ Ideas de diseño (ver sección 5 del notebook):
 - Escalador, PCA y modelo se ajustan SOLO con el entrenamiento de cada partición (Pipeline).
 - El umbral de decisión NO se elige mirando la prueba: se elige con predicciones "fuera de muestra"
   sobre los bloques de entrenamiento (validación interna por bloques), para que el nivel de
-  falsas alarmas sea el objetivo (por defecto el de la regla base, 0,5 por semana).
+  falsas alarmas sea el objetivo (por defecto el de la regla base, 0,5 por semana). Las horas de
+  la zona de anticipación (previas a cada fallo) no cuentan como falsas alarmas al elegirlo.
 - Las métricas se dan por fallo y por evento: AUC y AP por ventana, falsas alarmas por semana y
   antelación en horas (positiva = avisa antes de que empiece el fallo).
 """
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
@@ -77,6 +78,15 @@ def _purgar(df, ini, fin, horas):
     """True para las ventanas a menos de `horas` del intervalo [ini, fin]."""
     m = pd.Timedelta(hours=horas)
     return (df["timestamp"] >= ini - m) & (df["timestamp"] <= fin + m)
+
+
+def _en_zona(ts, inicios, zona_h):
+    """True para los instantes que caen en las `zona_h` horas anteriores al inicio de algún fallo."""
+    ts = pd.DatetimeIndex(ts)
+    dentro = np.zeros(len(ts), dtype=bool)
+    for ini in inicios:
+        dentro |= (ts >= ini - pd.Timedelta(hours=zona_h)) & (ts < ini)
+    return dentro
 
 
 def particion(ventanas, k, purga_h=PURGA_H):
@@ -149,12 +159,15 @@ def elegir_umbral(ts, puntuacion, objetivo_fa_semana, persistencia, minutos_norm
 
 
 def umbral_por_oof(entrenamiento, esp, objetivo_fa_semana=0.5, persistencia=3, semilla=0,
-                   purga_h=PURGA_H):
+                   purga_h=PURGA_H, inicios=(), zona_h=0):
     """Elige el umbral SOLO con el entrenamiento: validación interna por bloques (leave-one-block-out).
 
     Para cada bloque del entrenamiento se ajusta el modelo con los demás (con margen de 24 h) y se
     puntúan las ventanas normales del bloque excluido. El umbral es el que da `objetivo_fa_semana`
     falsas alarmas por semana sobre esas puntuaciones fuera de muestra.
+
+    Las ventanas de las `zona_h` horas anteriores al inicio de cada fallo (`inicios`) no cuentan: al
+    evaluar, una alarma ahí es un aviso y no una falsa alarma, así que aquí tampoco puede serlo.
     """
     ts_all, p_all = [], []
     for b in sorted(entrenamiento["bloque"].unique()):
@@ -165,6 +178,8 @@ def umbral_por_oof(entrenamiento, esp, objetivo_fa_semana=0.5, persistencia=3, s
         if modelo is None:
             continue
         normales = entrenamiento[fuera & (entrenamiento["etiqueta"] == "normal")]
+        if zona_h and len(inicios):
+            normales = normales[~_en_zona(normales["timestamp"], inicios, zona_h)]
         if len(normales) == 0:
             continue
         ts_all.append(normales["timestamp"].to_numpy())
@@ -219,10 +234,36 @@ def validar(ventanas, fallos, esp, objetivo_fa_semana=0.5, persistencia=3, zona_
     for k in BLOQUES_PRUEBA:
         entrena_m, prueba_m = particion(ventanas, k)
         entrenamiento, prueba = ventanas[entrena_m], ventanas[prueba_m]
-        umbral = umbral_por_oof(entrenamiento, esp, objetivo_fa_semana, persistencia, semilla)
+        umbral = umbral_por_oof(entrenamiento, esp, objetivo_fa_semana, persistencia, semilla,
+                                inicios=list(inicios.values()), zona_h=zona_h)
         modelo = entrenar(esp, entrenamiento, semilla)
         fila = {"experimento": esp.nombre, "fallo": k}
         fila.update(evaluar_prueba(prueba, puntuar(modelo, prueba, esp), umbral, inicios[k],
+                                   persistencia, zona_h))
+        filas.append(fila)
+    return pd.DataFrame(filas)
+
+
+def validar_regla(ventanas, fallos, columna, objetivo_fa_semana=0.5, persistencia=3, zona_h=24,
+                  nombre=None):
+    """Regla sin entrenar: alarma cuando `columna` supera un umbral (más valor = más riesgo).
+
+    No aprende de los fallos: el umbral se elige solo con las ventanas `normal` del entrenamiento
+    de cada partición (sin las `zona_h` horas previas a cada fallo), para que den
+    `objetivo_fa_semana` falsas alarmas por semana. Solo usa las ventanas donde `columna` tiene valor.
+    """
+    v = ventanas.dropna(subset=[columna])
+    inicios = dict(zip(fallos["fallo"], fallos["inicio"]))
+    filas = []
+    for k in BLOQUES_PRUEBA:
+        entrena_m, prueba_m = particion(v, k)
+        entrenamiento, prueba = v[entrena_m], v[prueba_m]
+        normales = entrenamiento[entrenamiento["etiqueta"] == "normal"]
+        normales = normales[~_en_zona(normales["timestamp"], list(inicios.values()), zona_h)]
+        umbral = elegir_umbral(normales["timestamp"].to_numpy(), normales[columna].to_numpy(),
+                               objetivo_fa_semana, persistencia, len(normales))
+        fila = {"experimento": nombre or f"regla {columna}", "fallo": k}
+        fila.update(evaluar_prueba(prueba, prueba[columna].to_numpy(), umbral, inicios[k],
                                    persistencia, zona_h))
         filas.append(fila)
     return pd.DataFrame(filas)
