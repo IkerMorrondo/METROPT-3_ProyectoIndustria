@@ -433,8 +433,9 @@ def curva_costes(ventanas, fallos, esp, umbrales, persistencia=3, zona_h=12, sem
             a_tiempo = (alarmas >= z0) & (alarmas <= inicios[k] + pd.Timedelta(minutes=limite_min))
             t = prueba["timestamp"]
             normales = ((prueba["etiqueta"] == "normal") & ~((t >= z0) & (t < inicios[k]))).sum()
-            primera = alarmas[(alarmas >= inicios[k]) & (alarmas <= fines[k])]
-            retraso = (primera.min() - inicios[k]).total_seconds() / 60 if len(primera) else np.nan
+            primera = alarmas[(alarmas >= z0) & (alarmas <= fines[k])]
+            # una alarma anterior al inicio (aviso con antelación) no tiene retraso: cuenta 0
+            retraso = max((primera.min() - inicios[k]).total_seconds() / 60, 0.0) if len(primera) else np.nan
             filas.append({"umbral": float(u), "fallo": k, "detectado": bool(a_tiempo.any()),
                           "retraso (min)": min(retraso, limite_min) if retraso == retraso else limite_min,
                           "falsas alarmas": int((~dentro).sum()),
