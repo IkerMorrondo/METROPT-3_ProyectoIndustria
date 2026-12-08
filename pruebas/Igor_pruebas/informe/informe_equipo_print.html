@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="light">
+<head><meta charset="utf-8"><title>MetroPT-3 · Informe para el equipo</title>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#121417,#eceef2);--soft:light-dark(#5b616b,#a3a9b3);--rule:light-dark(#e3e5e8,#2a2f38);--panel:light-dark(#f6f7f8,#161a21);--dv:#f47230;--f4:#1f6fe0;--line:light-dark(#c9cdd3,#3a404b)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Figtree,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1080px;margin:0 auto}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;letter-spacing:-.02em;font-weight:800;margin:0 0 14px;text-wrap:balance}
+h2{font-size:clamp(22px,3vw,28px);line-height:1.15;letter-spacing:-.01em;font-weight:800;margin:0 0 10px;text-wrap:balance}
+h3{font-size:17px;margin:22px 0 6px}
+p{margin:0 0 12px;max-width:72ch}
+.lead{font-size:18px;max-width:64ch}
+.meta{color:var(--soft);font-size:14px;margin-bottom:22px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:12px;margin:22px 0 6px}
+.kpi{border-top:3px solid var(--ink);padding-top:8px}
+.kpi b{display:block;font-size:clamp(28px,4vw,38px);line-height:1.1;font-weight:800}
+.kpi span{font-size:14px;color:var(--soft)}
+.kpi.dv{border-color:var(--dv)}
+.kpi.f4{border-color:var(--f4)}
+.fig{position:relative;height:250px;margin-top:18px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font-family:Figtree,system-ui,sans-serif;paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.legend{display:flex;flex-wrap:wrap;gap:8px 20px;font-size:14px;color:var(--soft);margin-top:6px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.toc{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:15px;border-block:1px solid var(--rule);padding-block:10px;margin-top:26px}
+.toc a{color:var(--ink);text-decoration:none;border-bottom:1px solid var(--line)}
+section{border-top:1px solid var(--rule)}
+.h{display:flex;gap:12px;align-items:baseline}
+.tag{flex:none;font-weight:800;font-size:14px;color:#fff;background:var(--ink);border-radius:20px;padding:2px 10px}
+.tag.dv{background:var(--dv)}
+.tag.f4{background:var(--f4)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:28px;align-items:start}
+figure{margin:14px 0 0}
+figure img{display:block;width:100%;height:auto;background:#fff;border:1px solid var(--rule);border-radius:6px}
+figcaption{font-size:14px;color:var(--soft);margin-top:6px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin-top:10px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:600;color:var(--soft);font-size:14px}
+td.n{white-space:nowrap}
+.ok{color:light-dark(#0b7a3b,#5bd08e);font-weight:600}
+.dud{color:light-dark(#a15c00,#f0b45a);font-weight:600}
+.ask{background:var(--panel);border-radius:8px;padding:18px 20px;margin-top:14px}
+.ask ol{margin:0;padding-left:22px}
+.ask li{margin-bottom:8px}
+ul.lim{padding-left:20px}
+ul.lim li{margin-bottom:6px}
+footer{color:var(--soft);font-size:14px}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}.fig{height:220px}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}}
+@page{size:A4;margin:12mm 13mm}
+@media print{body{font-size:13px;line-height:1.5}.band{padding:10px 0}.wrap{max-width:none}h1{font-size:32px}h2{font-size:21px}.lead{font-size:15px;max-width:none}p{max-width:none}
+.two{display:block!important}figure{margin:10px 0 4px;break-inside:avoid}figure img{width:auto;max-width:100%;max-height:92mm;margin:0 auto}figcaption{font-size:11.5px;text-align:center}
+table,.ask,.kpis,.fig,tr,.legend{break-inside:avoid}h2,h3,.h{break-after:avoid}.fig{height:220px}table{font-size:12.5px}}
+
+.big{font-size:15px}
+.prop{counter-reset:p;list-style:none;padding:0;margin:10px 0 0}
+.prop li{counter-increment:p;position:relative;padding:12px 14px 12px 52px;border:1px solid var(--rule);border-radius:8px;margin-bottom:10px;break-inside:avoid}
+.prop li::before{content:counter(p);position:absolute;left:14px;top:12px;width:26px;height:26px;border-radius:50%;background:var(--dv);color:#fff;font-weight:800;text-align:center;line-height:26px}
+.prop b.t{display:block;font-size:16px}
+.quote{border-left:4px solid var(--dv);padding:8px 14px;background:var(--panel);border-radius:0 8px 8px 0;margin:12px 0;font-style:italic}
+.pb{break-before:page}
+@media print{figure.tall img{max-height:165mm}}
+.callout{border:2px solid var(--dv);border-radius:10px;padding:14px 18px;margin:16px 0;break-inside:avoid}.callout h3{margin-top:0}
+.lv{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+</style></head>
+<body>
+<header class="band"><div class="wrap">
+<h1>MetroPT-3: la avería de la válvula se veía venir 6 semanas antes. Propuesta de sistema en 3 niveles</h1>
+<p class="meta">Para Iker y Diego · de Igor · resumen de mis notebooks 10–19 en <code>pruebas/Igor_pruebas</code> · no toca <code>proyecto.ipynb</code>, <code>features.py</code>, <code>modeling.py</code> ni <code>app.py</code></p>
+
+<div class="callout">
+<h3>Resumen en 30 segundos</h3>
+<ol style="margin:0;padding-left:20px">
+<li><b>F1, F2, F3 y los 9 episodios sin documentar (E1–E9) son una sola avería:</b> la válvula DV abriéndose mientras el compresor carga (se escapa aire). Empieza el <b>5 de marzo</b>, va a peor y desaparece tras el <b>mantenimiento oficial del 8 de junio</b> (tabla de la empresa en la UCI).</li>
+<li><b>Con solo contar</b> cuántos ciclos de carga tienen la DV abierta, se habría avisado <b>44 días antes de F1</b>, con 1 falsa alarma en 7 meses.</li>
+<li><b>Propuesta:</b> mantener nuestro detector (MLP + regla 30 min) tal cual en la API y <b>añadir dos avisos por delante</b>: el indicador de la válvula (semanas) y el autoencoder (horas, para averías como F4).</li>
+<li><b>Lo que no sirve:</b> CNN, LSTM, GAN y modelos preentrenados (Chronos, MOMENT). Ven lo mismo o menos que el autoencoder simple.</li>
+</ol>
+</div>
+<div class="kpis">
+<div class="kpi dv"><b>44 días</b><span>de aviso antes de F1 con el indicador de la válvula</span></div>
+<div class="kpi dv"><b>12 de 12</b><span>averías de válvula con el indicador ya encendido</span></div>
+<div class="kpi f4"><b>13,9 h</b><span>de aviso del autoencoder antes de F4</span></div>
+<div class="kpi"><b>13 de 13</b><span>averías detectadas por nuestro detector (sin cambios)</span></div>
+</div>
+</div></header>
+
+<section class="band"><div class="wrap">
+<div class="h"><span class="tag dv">1</span><h2>La válvula estuvo rota 3 meses</h2></div>
+<p>Mientras el compresor carga, la presión de la DV debe ser 0 (así lo dice la documentación del dataset). Si la válvula se abre, el aire se escapa y el depósito tarda casi el triple en llenarse. Contando los ciclos de carga normales (≤ 10 min) con la DV abierta ≥ 20 s:</p>
+<table>
+<tr><th>Periodo</th><th>Ciclos con DV abierta</th></tr>
+<tr><td>1 feb → 4 mar</td><td><b>0</b> de 1.465 (0 %)</td></tr>
+<tr><td>5 mar → 8 jun</td><td><b>200</b> de 4.280 (4,7 %)</td></tr>
+<tr><td>9 jun → 31 ago</td><td><b>9</b> de 5.354 (0,17 %)</td></tr>
+</table>
+<figure><img src="valvula_explicada_simple.png"><figcaption>% semanal de ciclos con la DV abierta. Todas las averías de válvula (F1–F3, ▼ = E1–E9) caen dentro de esos 3 meses.</figcaption></figure>
+<ul class="lim">
+<li><b>Va a peor:</b> en marzo la DV se abre ~0,6 bar en cada episodio; desde abril, ~2 bar (p ≈ 0,002). La presión del depósito durante los episodios baja de ~9,4 a ~7,6–8 bar.</li>
+<li><b>Hay una escalera:</b> ciclos con DV abierta (segundos) → mini-episodios de 10–60 min (22, todos en el periodo enfermo) → episodios E1–E9 (horas) → F1–F3. Antes de cada fallo documentado hubo un episodio sin documentar: E6 → F1, E8 → F2, E9 → F3.</li>
+</ul>
+</div></section>
+
+<section class="band"><div class="wrap">
+<div class="h"><span class="tag dv">2</span><h2>La tabla oficial de mantenimiento lo confirma</h2></div>
+<p>La página del dataset en la UCI trae, además de los 4 fallos, las fechas de mantenimiento. Al cruzarlas con nuestra cuenta:</p>
+<table>
+<tr><th>Fallo</th><th>Mantenimiento oficial</th><th>% ciclos con DV abierta antes → después</th><th>¿Se arregló?</th></tr>
+<tr><td>F1 (18 abr)</td><td>no aparece</td><td>baja una semana y vuelve</td><td><span class="dud">No</span></td></tr>
+<tr><td>F2 (29 may)</td><td>"30 Apr 12:00"*</td><td>4,8 % → 6,9 %</td><td><span class="dud">No</span></td></tr>
+<tr><td>F3 (5 jun)</td><td><b>8 jun 16:00</b></td><td>2,7 % → <b>0,2 %</b></td><td><span class="ok">Sí</span></td></tr>
+<tr><td>F4 (15 jul)</td><td>16 jul 00:00</td><td>la DV no tenía nada</td><td>otra avería</td></tr>
+</table>
+<p style="font-size:13px;color:var(--soft)">* Está en la fila de F2 pero pone abril: posible errata. Ese día hay una parada en nuestros datos (30 abr, 10:35–13:51). Sea cual sea la fecha, la válvula siguió mal.</p>
+<p>Además, <b>otros cuatro trabajos públicos</b> sobre MetroPT-3 encuentran por su cuenta fugas sin registrar en marzo–mayo (6 y 11–12 mar, 12 abr, 3 jun…), que coinciden con nuestros E1–E9.</p>
+</div></section>
+
+<section class="band pb"><div class="wrap">
+<div class="h"><span class="tag dv">3</span><h2>Propuesta: un sistema de 3 niveles (notebook 19)</h2></div>
+<table>
+<tr><th>Nivel</th><th>Qué es</th><th>Avisa</th><th>Mensaje</th></tr>
+<tr><td><span class="lv" style="background:#e0a800"></span><b>1 · Indicador válvula</b></td><td>≥ 3 ciclos con DV abierta en los últimos 7 días, o algún mini-episodio con DV. Solo contar</td><td>semanas antes</td><td>"revisad la válvula en la próxima parada"</td></tr>
+<tr><td><span class="lv" style="background:#f47230"></span><b>2 · Autoencoder</b></td><td>MLP 20→24→6→24→20 entrenado solo con días normales, consenso de 5 semillas</td><td>horas antes (a veces)</td><td>"el compresor se comporta raro"</td></tr>
+<tr><td><span class="lv" style="background:#c0392b"></span><b>3 · Nuestro detector</b></td><td>MLP + regla 30 min, umbral 0,99 (la API actual, <b>sin cambios</b>)</td><td>cuando ya pasa</td><td>"¡avería ahora!"</td></tr>
+</table>
+<figure><img src="sistema_3_niveles.png"><figcaption>Los 3 niveles sobre los 7 meses. El amarillo se enciende el 5 de marzo y se apaga el 10 de junio, 2 días después del mantenimiento oficial.</figcaption></figure>
+<figure><img src="sistema_zoom.png"><figcaption>Izquierda: la válvula, de febrero a F1. Derecha: F4, el día antes; el autoencoder se enciende a medianoche.</figcaption></figure>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h3>¿Quién avisó y cuándo?</h3>
+<table>
+<tr><th>Avería</th><th>1 · Válvula</th><th>2 · Autoencoder</th><th>3 · Nuestro detector</th></tr>
+<tr><td>E1 (6 mar, la primera)</td><td>1,7 días antes</td><td>durante</td><td>31 min después</td></tr>
+<tr><td>E2 (12 mar)</td><td>7 días antes</td><td><b>18 h antes</b></td><td>31 min después</td></tr>
+<tr><td>E3–E7</td><td>22–69 días antes</td><td>durante (E6: no)</td><td>29–31 min después</td></tr>
+<tr><td><b>F1</b> (18 abr)</td><td><b>44 días antes</b></td><td>durante</td><td>55 min después</td></tr>
+<tr><td>E8 (19 may)</td><td>76 días antes</td><td><b>20 h antes</b></td><td>12 h antes</td></tr>
+<tr><td><b>F2</b> (29 may)</td><td>86 días antes</td><td>durante</td><td>14 min después</td></tr>
+<tr><td>E9 (3 jun)</td><td>90 días antes</td><td>durante</td><td>30 min después</td></tr>
+<tr><td><b>F3</b> (5 jun)</td><td>92 días antes</td><td>durante</td><td>14 min después</td></tr>
+<tr><td><b>F4</b> (15 jul)</td><td>— (no es de válvula)</td><td><b>13,9 h antes</b></td><td>30 min después</td></tr>
+</table>
+<h3>Falsas alarmas en 30 semanas</h3>
+<table>
+<tr><th>Nivel</th><th>Falsas</th><th>Por semana</th><th>Coste de una falsa</th></tr>
+<tr><td>1 · Válvula</td><td>1 (10 ago)</td><td>0,03</td><td>bajo: una revisión en la próxima parada</td></tr>
+<tr><td>2 · Autoencoder</td><td>8 (la mitad: tren apagándose/encendiéndose)</td><td>0,26</td><td>bajo: vigilar</td></tr>
+<tr><td>3 · Nuestro detector</td><td>15</td><td>0,49</td><td>las mismas que ya teníamos</td></tr>
+</table>
+<p><b>Los niveles 1 y 2 no cambian las alarmas del nivel 3</b>: son avisos aparte, de menos urgencia. Por eso no empeoran el coste de la sección 5.7.</p>
+</div></section>
+
+<section class="band"><div class="wrap">
+<div class="h"><span class="tag">4</span><h2>Lo que probé y no sirve</h2></div>
+<table>
+<tr><th>Modelo</th><th>Resultado</th><th>Notebook</th></tr>
+<tr><td>Autoencoder dentro del coste de 5.7</td><td>Con la función de coste del equipo, <b>MLP + regla sigue ganando</b> (15,7). Añadir el autoencoder como alarma principal sube las falsas alarmas (~+15). Por eso lo propongo como aviso aparte, no dentro de la alarma.</td><td>14</td></tr>
+<tr><td>1D-CNN y LSTM</td><td>Ven lo mismo que el autoencoder simple (F4 ~13,7 h), detectan menos episodios (6 de 9 frente a 8) y tardan mucho más.</td><td>15</td></tr>
+<tr><td>GAN</td><td>Inestable entre semillas, no ve las averías de válvula.</td><td>17</td></tr>
+<tr><td>Chronos y MOMENT (preentrenados)</td><td>Avisan antes en 0–1 de 12 eventos: no conocen lo "normal" de este compresor.</td><td>16 (Colab)</td></tr>
+</table>
+<p>¿Las alarmas tempranas del autoencoder son casualidad? <b>No</b>: en las 24 h antes de un evento hay ~8 veces más alarmas que en días normales, en las 5 semillas (p ≈ 0,002; notebook 17). Pero solo avisa antes de 3 de 13 eventos.</p>
+</div></section>
+
+<section class="band"><div class="wrap">
+<div class="h"><span class="tag dv">5</span><h2>Qué os propongo</h2></div>
+<ol class="prop">
+<li><b class="t">No tocar la API ni el detector</b>MLP + regla 30 min sigue siendo la alarma principal: es el más barato con la función de 5.7 y detecta las 13 averías.</li>
+<li><b class="t">Añadir el indicador de la válvula como aviso de mantenimiento</b>Es una cuenta sobre los datos que ya entran (COMP y DV_pressure). Si lo veis bien, puedo hacer una función pequeña aparte y, si queréis, un panel en la app; sin cambiar lo que ya hay.</li>
+<li><b class="t">Contar la historia de la válvula en la presentación</b>F1–F3 y E1–E9 son la misma avería; F4 es otra. La confirmación del mantenimiento del 8 de junio es lo más fuerte que tenemos.</li>
+<li><b class="t">Mencionar el autoencoder como aviso temprano para F4</b>Avisa 13,9 h antes, pero es un solo caso: decirlo como indicio, no como prueba.</li>
+<li><b class="t">Un detalle de la función de coste (5.7), para que lo valoréis</b>Si un detector avisa antes del fallo y su alarma sigue encendida, el código le pone 60 min de retraso: avisar con horas de antelación cuenta igual que llegar tarde. Con la regla de 30 min al lado no afecta a nuestro resultado (15,7 no cambia), pero conviene saberlo si alguien pregunta.</li>
+</ol>
+<h3>Límites</h3>
+<ul class="lim">
+<li>Es un solo compresor con una válvula que se rompe una vez. La regla del indicador (3 ciclos en 7 días) se eligió mirando estos datos; probé 12 variantes y todas se encienden el 5 de marzo, solo cambia el número de falsas alarmas.</li>
+<li>La tabla oficial da la fecha del mantenimiento, no qué se hizo.</li>
+<li>Los episodios E1–E9 no están confirmados por la empresa, aunque otros trabajos públicos los ven también.</li>
+<li>El autoencoder cambia algo al reentrenarlo (p. ej. F1 sale durante a los 70 min o a las 12 h); F4, E2 y E8 se mantienen.</li>
+</ul>
+</div></section>
+
+<section class="band"><div class="wrap">
+<div class="h"><span class="tag">6</span><h2>Dónde está cada cosa</h2></div>
+<table>
+<tr><th>Notebook</th><th>Qué hay</th></tr>
+<tr><td>10–11</td><td>El proyecto con modelos; detección de anomalías (autoencoder, Isolation Forest)</td></tr>
+<tr><td>12–13</td><td>Preaviso de la válvula DV; robustez del autoencoder (semillas, épocas)</td></tr>
+<tr><td>14</td><td>Mis detectores dentro de la función de coste de 5.7 (reproduce el 15,7 y el 17,3 exactos)</td></tr>
+<tr><td>15</td><td>Zona de aviso más ancha; 1D-CNN y LSTM</td></tr>
+<tr><td>16</td><td>Modelos preentrenados (Chronos, MOMENT), ejecutado en Colab</td></tr>
+<tr><td>17</td><td>¿Las alarmas del autoencoder son casualidad? GAN</td></tr>
+<tr><td>18</td><td>La señal de la válvula DV: periodo enfermo, escalera, indicador</td></tr>
+<tr><td><b>19</b></td><td><b>El sistema final de 3 niveles</b> (este informe, sección 3)</td></tr>
+</table>
+</div></section>
+<footer class="band" style="font-size:11px"><div class="wrap">Fuentes: UCI MetroPT-3 (archive.ics.uci.edu/dataset/791, tabla de fallos y mantenimiento) · Davari et al., IEEE DSAA 2021 · repositorios públicos: archetypeai/label-free-anomaly-discovery-agent-example-metropt-quickstart, mimouniahmed/metro-anomaly-benchmark, kmortizva-data/fuelle, mwi-kali/Predictive-Maintenance.</div></footer>
+</body></html>

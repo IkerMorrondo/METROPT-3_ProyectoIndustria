@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="light">
+<head><meta charset="utf-8"><title>La válvula DV: una sola avería que fue a peor</title>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#121417,#eceef2);--soft:light-dark(#5b616b,#a3a9b3);--rule:light-dark(#e3e5e8,#2a2f38);--panel:light-dark(#f6f7f8,#161a21);--dv:#f47230;--f4:#1f6fe0;--line:light-dark(#c9cdd3,#3a404b)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Figtree,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1080px;margin:0 auto}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;letter-spacing:-.02em;font-weight:800;margin:0 0 14px;text-wrap:balance}
+h2{font-size:clamp(22px,3vw,28px);line-height:1.15;letter-spacing:-.01em;font-weight:800;margin:0 0 10px;text-wrap:balance}
+h3{font-size:17px;margin:22px 0 6px}
+p{margin:0 0 12px;max-width:72ch}
+.lead{font-size:18px;max-width:64ch}
+.meta{color:var(--soft);font-size:14px;margin-bottom:22px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:12px;margin:22px 0 6px}
+.kpi{border-top:3px solid var(--ink);padding-top:8px}
+.kpi b{display:block;font-size:clamp(28px,4vw,38px);line-height:1.1;font-weight:800}
+.kpi span{font-size:14px;color:var(--soft)}
+.kpi.dv{border-color:var(--dv)}
+.kpi.f4{border-color:var(--f4)}
+.fig{position:relative;height:250px;margin-top:18px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font-family:Figtree,system-ui,sans-serif;paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.legend{display:flex;flex-wrap:wrap;gap:8px 20px;font-size:14px;color:var(--soft);margin-top:6px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.toc{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:15px;border-block:1px solid var(--rule);padding-block:10px;margin-top:26px}
+.toc a{color:var(--ink);text-decoration:none;border-bottom:1px solid var(--line)}
+section{border-top:1px solid var(--rule)}
+.h{display:flex;gap:12px;align-items:baseline}
+.tag{flex:none;font-weight:800;font-size:14px;color:#fff;background:var(--ink);border-radius:20px;padding:2px 10px}
+.tag.dv{background:var(--dv)}
+.tag.f4{background:var(--f4)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:28px;align-items:start}
+figure{margin:14px 0 0}
+figure img{display:block;width:100%;height:auto;background:#fff;border:1px solid var(--rule);border-radius:6px}
+figcaption{font-size:14px;color:var(--soft);margin-top:6px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin-top:10px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:600;color:var(--soft);font-size:14px}
+td.n{white-space:nowrap}
+.ok{color:light-dark(#0b7a3b,#5bd08e);font-weight:600}
+.dud{color:light-dark(#a15c00,#f0b45a);font-weight:600}
+.ask{background:var(--panel);border-radius:8px;padding:18px 20px;margin-top:14px}
+.ask ol{margin:0;padding-left:22px}
+.ask li{margin-bottom:8px}
+ul.lim{padding-left:20px}
+ul.lim li{margin-bottom:6px}
+footer{color:var(--soft);font-size:14px}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}.fig{height:220px}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}}
+@page{size:A4;margin:12mm 13mm}
+@media print{body{font-size:13px;line-height:1.5}.band{padding:10px 0}.wrap{max-width:none}h1{font-size:32px}h2{font-size:21px}.lead{font-size:15px;max-width:none}p{max-width:none}
+.two{display:block!important}figure{margin:10px 0 4px;break-inside:avoid}figure img{width:auto;max-width:100%;max-height:92mm;margin:0 auto}figcaption{font-size:11.5px;text-align:center}
+table,.ask,.kpis,.fig,tr,.legend{break-inside:avoid}h2,h3,.h{break-after:avoid}.fig{height:220px}table{font-size:12.5px}}
+
+.big{font-size:15px}
+.prop{counter-reset:p;list-style:none;padding:0;margin:10px 0 0}
+.prop li{counter-increment:p;position:relative;padding:12px 14px 12px 52px;border:1px solid var(--rule);border-radius:8px;margin-bottom:10px;break-inside:avoid}
+.prop li::before{content:counter(p);position:absolute;left:14px;top:12px;width:26px;height:26px;border-radius:50%;background:var(--dv);color:#fff;font-weight:800;text-align:center;line-height:26px}
+.prop b.t{display:block;font-size:16px}
+.quote{border-left:4px solid var(--dv);padding:8px 14px;background:var(--panel);border-radius:0 8px 8px 0;margin:12px 0;font-style:italic}
+.pb{break-before:page}
+@media print{figure.tall img{max-height:165mm}}
+</style></head>
+<body>
+<header class="band"><div class="wrap">
+<h1>F1, F2 y F3 no son tres fallos sueltos: es una sola avería de la válvula DV que fue a peor durante 3 meses</h1>
+<p class="meta">MetroPT-3 · compresor de un tren de Oporto, febrero–agosto 2020 · Igor Ruiz · notebooks 16, 17 y 18 de <code>pruebas/Igor_pruebas</code></p>
+<p class="lead">Mirando las alarmas tempranas del autoencoder llegamos a la válvula DV. La válvula empezó a fallar el <b>5 de marzo</b>, fue empeorando, y solo se arregló de verdad <b>después de F3</b> (junio). Con un indicador muy sencillo se habría visto <b>6 semanas antes de F1</b>.</p>
+<div class="kpis">
+<div class="kpi dv"><b>3 meses</b><span>con la válvula estropeada (5 mar → 8 jun)</span></div>
+<div class="kpi dv"><b>12 de 12</b><span>averías de válvula (F1–F3 + 9 episodios) dentro de esos 3 meses</span></div>
+<div class="kpi dv"><b>×3</b><span>cuánto más se abre la válvula en abril–junio que en marzo</span></div>
+<div class="kpi"><b>6 semanas</b><span>de aviso antes de F1 con un indicador sencillo</span></div>
+</div>
+</div></header>
+
+<section class="band"><div class="wrap">
+<div class="h"><span class="tag dv">1</span><h2>La válvula estuvo "enferma" del 5 de marzo al 8 de junio</h2></div>
+<p>Cada vez que el compresor carga aire, la válvula DV debería estar <b>cerrada</b>. Si se abre mientras carga, parte del aire se escapa y el compresor tarda más en llenar el depósito: un ciclo normal tarda 1,6 min; uno con la DV abierta, 4,3 min. Es como inflar una rueda con un agujero.</p>
+<figure><img src="ciclo_normal_vs_dv.png"><figcaption>Izquierda: ciclo normal (DV a 0). Derecha: ciclo del 6 de marzo con la DV abierta mientras carga.</figcaption></figure>
+<p>Contando cuántos ciclos tienen la DV abierta (≥ 20 s, sin contar el último instante, que es normal):</p>
+<table>
+<tr><th>Periodo</th><th>Ciclos con DV abierta</th><th>Qué significa</th></tr>
+<tr><td>1 feb → 4 mar</td><td class="n"><b>0</b> de 1.465 (0 %)</td><td>Válvula sana</td></tr>
+<tr><td>5 mar → 8 jun</td><td class="n"><b>200</b> de 4.280 (4,7 %)</td><td><span class="dud">Válvula estropeada</span></td></tr>
+<tr><td>9 jun → 31 ago</td><td class="n"><b>9</b> de 5.354 (0,17 %)</td><td><span class="ok">Válvula arreglada</span></td></tr>
+</table>
+<figure><img src="valvula_explicada_simple.png"><figcaption>% semanal de ciclos con la DV abierta. Todo el problema cae entre el 5 de marzo y F3. Los ▼ son los 9 episodios sin documentar.</figcaption></figure>
+</div></section>
+
+<section class="band"><div class="wrap">
+<div class="h"><span class="tag dv">2</span><h2>Va de pequeño a grande: una escalera</h2></div>
+<p>La avería no aparece de golpe. Primero salen cosas pequeñas y luego cada vez más grandes:</p>
+<table>
+<tr><th>Escalón</th><th>Qué es</th><th>Cuántos</th></tr>
+<tr><td>1 · ciclo con DV abierta</td><td>segundos</td><td>200, solo en el periodo enfermo</td></tr>
+<tr><td>2 · mini-episodio con DV</td><td>carga de 10–60 min</td><td>22, <b>todos</b> en el periodo enfermo; 15 en los 3 días antes de un evento (por azar serían 7,4; p ≈ 0,001)</td></tr>
+<tr><td>3 · episodio sin documentar</td><td>carga ≥ 1 h</td><td>9 (E1–E9)</td></tr>
+<tr><td>4 · fallo documentado</td><td>horas o días</td><td>F1, F2, F3</td></tr>
+</table>
+<figure><img src="escalera.png"><figcaption>Cada fila es un escalón. Todo lo rojo está dentro del periodo enfermo (fondo rosa). F4 (julio) es otra avería distinta.</figcaption></figure>
+<p><b>Cada fallo documentado tuvo un episodio sin documentar antes:</b> E6 → F1 (5,5 días antes), E8 → F2 (10 días), E9 → F3 (2 días).</p>
+</div></section>
+
+<section class="band pb"><div class="wrap">
+<div class="h"><span class="tag dv">3</span><h2>Cada vez peor, y solo se arregló de verdad tras F3</h2></div>
+<figure class="tall"><img src="valvula_va_a_peor.png"><figcaption>Arriba: cuánto se abre la DV en cada evento. Centro: presión del depósito durante cada evento. Abajo: % semanal de ciclos con DV abierta alrededor de cada fallo.</figcaption></figure>
+<h3>¿Se hace más grande?</h3>
+<ul class="lim">
+<li><b>Sí, se abre más:</b> en marzo (E1–E5) la DV se abre unos <b>0,6 bar</b>; desde abril (E6, F1, E7, E8, F2, E9, F3) unos <b>2 bar</b>, el triple (correlación 0,80; p ≈ 0,002).</li>
+<li><b>Sí, cuesta más mantener la presión:</b> la presión del depósito durante los eventos baja de ~9,4 a ~7,6–8 bar (correlación −0,66; p ≈ 0,02).</li>
+<li><b>No, en duración:</b> los episodios no duran cada vez más. Empeora la <i>fuerza</i>, no la duración.</li>
+</ul>
+<h3>¿Se cambió la pieza tras cada fallo? Lo comprobamos con la tabla oficial</h3>
+<p>La página oficial del dataset (UCI) trae la tabla de la empresa con las <b>fechas de mantenimiento</b>. La cruzamos con nuestra cuenta de ciclos con la DV abierta:</p>
+<table>
+<tr><th>Fallo</th><th>Mantenimiento oficial</th><th>% ciclos con DV abierta antes → después</th><th>¿Se arregló?</th></tr>
+<tr><td>F1 (18 abr)</td><td>no aparece</td><td>baja una semana y vuelve</td><td><span class="dud">No</span></td></tr>
+<tr><td>F2 (29 may)</td><td>"30 Apr 12:00"*</td><td>30 abr: 4,8 % → <b>6,9 %</b> (sube)</td><td><span class="dud">No</span>: 6 días después llega F3</td></tr>
+<tr><td>F3 (5 jun)</td><td><b>8 jun 16:00</b></td><td>2,7 % → <b>0,2 %</b></td><td><span class="ok">Sí, de verdad</span></td></tr>
+<tr><td>F4 (15 jul)</td><td>16 jul 00:00</td><td>0,1 % → 0,1 % (la DV no tenía nada)</td><td>Otra avería</td></tr>
+</table>
+<p style="font-size:13px;color:var(--soft)">* La tabla oficial pone "30 Apr" en la fila de F2, que es de mayo: puede ser una errata. En nuestros datos hay una parada justo el 30 de abril de 10:35 a 13:51, así que encaja con un mantenimiento ese día. Sea cual sea la fecha, la válvula siguió mal.</p>
+<p class="big"><b>Conclusión:</b> el mantenimiento del 8 de junio es justo cuando la huella desaparece. Lo habíamos deducido de los datos y la tabla oficial lo confirma. El mantenimiento anterior no arregló el problema.</p>
+</div></section>
+
+<section class="band"><div class="wrap">
+<div class="h"><span class="tag">4</span><h2>Las alarmas tempranas del autoencoder no son casualidad</h2></div>
+<p>Así empezó todo: el autoencoder (entrenado solo con días normales) a veces avisaba <b>antes</b> de un evento. Comprobamos si era suerte.</p>
+<figure><img src="alarmas_tasas.png"><figcaption>Alarmas por semana según dónde caen. Los puntos negros son las 5 semillas por separado.</figcaption></figure>
+<ul class="lim">
+<li>En las <b>24 h antes</b> de un evento hay <b>~8 veces más alarmas</b> que en días normales (p ≈ 0,002), en las 5 semillas.</li>
+<li>Las alarmas con la <b>DV abierta</b>: 21 de 22 caen durante o antes de un evento.</li>
+<li>La mitad de las falsas alarmas son el <b>tren apagándose o encendiéndose</b> (junto a huecos de datos).</li>
+<li><b>Pero es débil a escala de horas:</b> solo avisa antes de 3–5 de los 13 eventos. A escala de <b>semanas</b> (secciones 1–3) la señal es muy clara.</li>
+</ul>
+<h3>Lo que probamos y no sirvió</h3>
+<ul class="lim">
+<li><b>CNN y LSTM</b> (notebook 15; redes que leen las lecturas segundo a segundo en vez de un resumen): ven <b>lo mismo</b> que el autoencoder simple. En F4 avisan ~13,7 h antes, igual que él; en F2 y F3 llegan tarde, igual que él; detectan menos episodios (6 de 9 frente a 8 de 9) y tardan mucho más en entrenar. Con solo 4 fallos, una red más complicada no puede inventarse información que no hay.</li>
+<li><b>GAN:</b> inestable (cada semilla salta en sitios distintos), no ve las averías de válvula, no confirma nada (p 0,12–0,33).</li>
+<li><b>Modelos preentrenados (Chronos, MOMENT):</b> avisan antes en 0–1 de 12 eventos. Ven la avería cuando ya ha empezado, pero no la anticipan porque no conocen cómo es "normal" en este compresor.</li>
+</ul>
+</div></section>
+
+<section class="band"><div class="wrap">
+<div class="h"><span class="tag">+</span><h2>Lo que dice la información pública del dataset</h2></div>
+<ul class="lim">
+<li><b>Los 4 fallos oficiales son "Air leak" (fuga de aire)</b>, todos "High stress". Encaja con lo nuestro: si la DV se abre mientras el compresor carga, el aire se escapa.</li>
+<li><b>Qué es la DV según la documentación:</b> la presión de la DV debe ser <b>cero mientras el compresor carga</b>. Que se abra durante la carga, que es nuestra huella, es justo lo que no debería pasar.</li>
+<li><b>El dataset "no está etiquetado"</b>: solo trae la tabla de 4 fallos de la empresa. Los autores (Davari, Veloso, Ribeiro, Pereira y Gama, 2021) usaron también autoencoders.</li>
+<li><b>Otro equipo, por su cuenta, encontró los mismos episodios sin documentar</b> (repositorio público de Archetype AI): 6 mar, 11–12 mar, 12 abr y 3 jun, con la DV alta. Son nuestros E1, E2, E6 y E9. Dicen lo mismo que nosotros: <i>"pueden ser fugas que no se apuntaron; solo el operador lo puede confirmar"</i>, y también ven que va a más durante marzo.</li>
+<li>F4 también se llama "Air leak", pero su huella es otra: el compresor carga mucho más, pero la DV no se abre. Por eso la tratamos aparte.</li>
+</ul>
+</div></section>
+<section class="band"><div class="wrap">
+<div class="h"><span class="tag dv">5</span><h2>Qué propongo</h2></div>
+<p>Imagina que el compresor es un coche y la válvula DV es una rueda que pierde aire poco a poco.</p>
+<ol class="prop">
+<li><b class="t">Mirar la rueda cada semana</b>
+Contar cada semana cuántas veces se abre la válvula cuando no debe. Si pasa de 0, aviso: <i>"revisad la válvula en la próxima parada"</i>. Es una cuenta, sin inteligencia artificial. Con nuestros datos habría avisado el <b>5 de marzo</b>, <b>6 semanas antes</b> de la primera avería.</li>
+<li><b class="t">Después de arreglarla, comprobar que de verdad quedó bien</b>
+En abril hubo un mantenimiento, pero la válvula siguió perdiendo aire (incluso más). Si esa cuenta no baja a 0 tras la reparación, es que no quedó bien. Mirándolo, quizá se habrían evitado F2 y F3.</li>
+<li><b class="t">No quitar nada de lo que ya hizo el equipo: sumarlo</b>
+El detector del equipo es la alarma de <i>"¡la rueda está pinchada ahora!"</i> (avisa cuando ya pasa). Lo mío es el aviso de <i>"esta rueda pierde aire, cámbiala pronto"</i> (avisa semanas antes). Las dos cosas juntas.</li>
+<li><b class="t">Contar bien las averías</b>
+F1, F2, F3 y los 9 episodios sin documentar no son 12 problemas distintos: es <b>la misma rueda</b> fallando una y otra vez. F4 (julio) sí es otro problema distinto.</li>
+<li><b class="t">De las redes neuronales, quedarnos solo con la más simple</b>
+El autoencoder sirve como aviso informativo. La CNN, el LSTM, la GAN y los modelos preentrenados no mejoran nada: los descartamos.</li>
+<li><b class="t">Apuntar todas las averías, también las pequeñas</b>
+La tabla oficial solo tiene 4 fallos, pero hubo 9 episodios más que nadie apuntó (otro equipo también los encontró). Si mantenimiento los hubiera registrado, se habría visto antes que la válvula iba a peor.</li>
+</ol>
+
+<h3>Límites, para ser honestos</h3>
+<ul class="lim">
+<li>Es <b>una sola válvula que se estropea una vez</b>: vemos la historia completa de un caso, no de muchos.</li>
+<li>La tabla oficial da la <b>fecha</b> del mantenimiento, pero no <b>qué</b> se hizo; que se cambiara la válvula el 8 de junio es lo que mejor encaja, no está escrito.</li>
+<li>Los umbrales (0,3 bar, 20 s, 10–60 min) se eligieron mirando estos datos; aunque el patrón aguanta con otros umbrales (20 s, 30 s, 1 min, 2 min), habría que probarlo en otro compresor.</li>
+</ul>
+
+<div class="quote">"La válvula DV estuvo tres meses estropeándose. Empezó abriéndose unos segundos mientras cargaba, luego dio cargas largas, luego episodios y al final los fallos F1, F2 y F3, cada vez más fuertes. El mantenimiento de abril no lo arregló; tras el del 8 de junio, que aparece en la tabla oficial, desaparece del todo. Con un indicador muy sencillo se habría visto seis semanas antes del primer fallo."</div>
+</div></section>
+<footer class="band" style="font-size:11px"><div class="wrap">Fuentes: UCI MetroPT-3 (archive.ics.uci.edu/dataset/791) · Davari et al., IEEE DSAA 2021 · github.com/archetypeai/label-free-anomaly-discovery-agent-example-metropt-quickstart<br>Detalle y código: notebooks 15 (CNN y LSTM), 16 (modelos preentrenados), 17 (alarmas: ¿relacionadas o azar?) y 18 (señal débil de la válvula DV).</div></footer>
+</body></html>
