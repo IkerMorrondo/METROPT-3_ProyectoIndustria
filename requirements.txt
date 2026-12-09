@@ -17,6 +17,7 @@ joblib==1.6.0
 streamlit==1.68.0
 requests==2.34.2
 bentoml==1.4.12
+setuptools<81   # bentoml 1.4.12 importa pkg_resources
 
 # Notebook en VS Code
 ipykernel==7.4.0

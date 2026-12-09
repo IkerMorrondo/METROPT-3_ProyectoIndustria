@@ -1,1 +1,79 @@
-# METROPT-3_ProyectoIndustria
+# MetroPT-3: mantenimiento predictivo del compresor de aire (APU)
+
+Proyecto final de **Analítica de Datos para la Industria** (Universidad de Deusto, curso 2026/2027).
+Autores: Iker Morrondo, Igor Ruiz y Diego Razquin.
+
+Lecturas de los sensores de la Unidad de Producción de Aire (APU) de un tren del Metro de Oporto, de
+febrero a septiembre de 2020, con 4 averías por fuga de aire. La pregunta: ¿se puede detectar una
+fuga con al menos 2 horas de antelación sin falsas alarmas constantes?
+
+## Resultados
+
+- **Horas antes del fallo: no.** En los fallos 1 a 3 las señales no cambian antes de empezar. Solo el fallo 4 se
+  anticipa, unos 23 minutos, con una regla sobre el tiempo en carga.
+- **Detector final (MLP o regla de 30 minutos en carga):** detecta los 4 fallos a los 35,1, 13,9, 14,2 y 30,2
+  minutos de empezar, con 11 falsas alarmas en 21,2 semanas de funcionamiento normal (0,52 por semana).
+- **Indicador de la válvula DV:** avisa con 44, 86 y 92 días de antelación de los fallos 1, 2 y 3, que son una
+  misma avería. No avisa del fallo 4.
+- Con 4 fallos (2 averías independientes) y decisiones tomadas mirando los mismos datos, son resultados
+  orientativos. Las conclusiones y limitaciones están en la sección 6 del notebook.
+
+## Estructura
+
+| Archivo | Qué contiene |
+|---|---|
+| `proyecto.ipynb` | Notebook: documenta cada decisión y genera los ficheros de `data/` y el modelo final |
+| `features.py` | Ventanas y características, regla de carga continua, indicador de la válvula DV |
+| `modeling.py` | Modelos, validación por fallo, umbral y análisis de costes |
+| `detector.py` | Detector final y estado de la válvula (lo usa la API) |
+| `service.py` | API de BentoML |
+| `app.py` | App de Streamlit |
+| `models/` | Modelo final (`detector_apu.joblib`) |
+| `data/` | CSV y ficheros que genera el notebook (no se suben a GitHub) |
+| `pruebas/` | Análisis previos de Igor (notebooks e informe) |
+
+## Instalación
+
+Python 3.12 y un entorno virtual:
+
+```
+python -m venv .venv
+.venv\Scripts\activate        # Linux/macOS: source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+Copia `MetroPT3(AirCompressor).csv` a `data/` (unos 208 MB, no se sube a GitHub).
+
+## Cómo ejecutarlo
+
+1. Ejecuta `proyecto.ipynb` de arriba abajo desde la raíz del proyecto. Genera los ficheros de `data/` que usa la
+   app y guarda el modelo final (apartado 5.9). Las celdas de 5.5 y 5.7 tardan unos minutos.
+2. Arranca la API (escucha en `http://localhost:3000`):
+
+   ```
+   bentoml serve service:APU
+   ```
+
+3. En otra terminal, arranca la app:
+
+   ```
+   streamlit run app.py
+   ```
+
+La página **Predicción** de la app necesita la API arrancada. La URL se puede cambiar en la barra lateral.
+
+## API
+
+| Endpoint | Recibe | Devuelve |
+|---|---|---|
+| `info` | Nada | Modelo, umbral (0,99), ventanas seguidas (3), regla (30 minutos) |
+| `detectar` | Lecturas (`timestamp`, `TP2`, `TP3`, `H1`, `DV_pressure`, `Oil_temperature`, `Motor_current`, `COMP`) de al menos **60 minutos** | Probabilidad, alarma del modelo, alarma de la regla y alarma final |
+| `valvula` | Lecturas (`timestamp`, `COMP`, `DV_pressure`) de los **últimos 7 días** | Ciclos con la DV abierta y si el indicador está encendido |
+
+Si las lecturas no cubren lo necesario, responde con un error 400 que lo explica. Documentación interactiva en
+`http://localhost:3000`.
+
+## Notas
+
+- `requirements.txt` incluye `setuptools<81` porque BentoML 1.4.12 importa `pkg_resources`.
+- Si el almacén de BentoML está vacío, `service.py` importa el modelo de `models/detector_apu.joblib`.

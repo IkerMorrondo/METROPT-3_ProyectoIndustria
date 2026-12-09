@@ -1,12 +1,15 @@
 """App de Streamlit de MetroPT-3.
 
-Estructura: cada página es una función y se registra en PAGINAS. Esta versión tiene la página
-de datos (rol A); las páginas del modelo y de la predicción las añadirán los roles B y C.
+Estructura: cada página es una función y se registra en PAGINAS. Páginas: datos, modelos
+(resultados de 5.5 a 5.7 y coste de los errores) y predicción (llama a la API de BentoML).
 
 La página de datos lee solo ficheros de la carpeta data/, que genera el notebook (no el CSV):
 - data/resumen_hora.parquet   (notebook 4.7)  resumen por hora de las señales
 - data/features.parquet       (notebook 4.1)  ventanas de 10 minutos con sus 32 características
 - data/features_5min.parquet y data/features_15min.parquet (notebook 4.4)
+- data/resultados_*.parquet y data/curva_costes.parquet (notebook 5.x): página de modelos
+- data/demo_lecturas.parquet, valvula_serie.parquet y valvula_semanal.parquet (notebook 5.9):
+  página de predicción
 
 Para arrancarla:  streamlit run app.py
 """
@@ -16,12 +19,14 @@ import numpy as np
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
+import requests
 import streamlit as st
 from plotly.subplots import make_subplots
 from sklearn.decomposition import PCA
 from sklearn.preprocessing import StandardScaler
 
 from features import COLUMNAS_CARACT, COLUMNAS_CONTEXTO, COLUMNAS_SELECCION, FALLOS_INTERVALOS, SENALES
+from modeling import coste_por_umbral
 
 DATOS = Path(__file__).parent / "data"
 COLORES = {"normal": "#9AA0A6", "preaviso": "#C44E52"}
@@ -228,19 +233,264 @@ def seccion_pca():
 
 
 # ---------------------------------------------------------------------------
+# Página de modelos
+# ---------------------------------------------------------------------------
+LIMITE_MIN = 60          # los mismos supuestos que 5.7 del notebook
+ORDEN_MODELOS = ["regla T = 30", "logística", "bosque", "boosting", "MLP", "Isolation Forest",
+                 "bosque + regla", "boosting + regla", "MLP + regla"]
+
+
+@st.cache_data
+def cargar_resultados(nombre):
+    return pd.read_parquet(DATOS / f"{nombre}.parquet")
+
+
+def pagina_modelos():
+    st.title("Modelos")
+    archivos = ["resultados_deteccion", "resultados_hibrido", "resultados_modelos", "curva_costes"]
+    faltan = [a for a in archivos if not (DATOS / f"{a}.parquet").exists()]
+    if faltan:
+        st.error("Faltan ficheros en data/: " + ", ".join(faltan) + ". Se generan ejecutando el "
+                 "notebook proyecto.ipynb (apartados 5.x).")
+        return
+    pestanas = st.tabs(["Detección del fallo en curso", "Coste de los errores", "Anticipación"])
+    with pestanas[0]:
+        seccion_deteccion()
+    with pestanas[1]:
+        seccion_costes()
+    with pestanas[2]:
+        seccion_anticipacion()
+
+
+def seccion_deteccion():
+    st.markdown("Ningún modelo avisa con horas de antelación (ver la pestaña *Anticipación*), así que "
+                "la tarea es **detectar el fallo en cuanto empieza**: cada fallo se evalúa con un modelo "
+                "entrenado con los otros tres. La métrica es la **latencia**: minutos desde el inicio "
+                "real hasta la primera alarma. Las combinaciones con *regla* saltan si el modelo "
+                "o la regla de 30 minutos seguidos en carga lo hacen.")
+    r = pd.concat([cargar_resultados("resultados_deteccion"), cargar_resultados("resultados_hibrido")])
+    r["experimento"] = pd.Categorical(r["experimento"], ORDEN_MODELOS, ordered=True)
+    lat = r.pivot(index="experimento", columns="fallo", values="latencia (min)")
+    lat.columns = [f"F{c}" for c in lat.columns]
+    lat = lat.dropna(how="all")
+    fa = r.groupby("experimento", observed=True).agg(fa=("falsas alarmas", "sum"), sem=("semanas normales", "sum"))
+    tabla = lat.copy()
+    tabla["detecta"] = (r.groupby("experimento", observed=True)["detecta"].sum().astype(int)
+                        .astype(str) + " de 4").reindex(tabla.index)
+    tabla["falsas alarmas"] = fa["fa"].reindex(tabla.index).astype(int)
+    tabla["falsas alarmas/semana"] = (fa["fa"] / fa["sem"]).reindex(tabla.index).round(2)
+    c1, c2 = st.columns([3, 2])
+    with c1:
+        largo = lat.reset_index().melt("experimento", var_name="fallo", value_name="latencia (min)")
+        fig = px.bar(largo.dropna(), x="experimento", y="latencia (min)", color="fallo", barmode="group")
+        fig.update_layout(height=380, margin=dict(l=10, r=10, t=20, b=10), xaxis_title=None)
+        st.plotly_chart(fig, width="stretch")
+    with c2:
+        mostrar = tabla.copy()
+        mostrar[lat.columns] = mostrar[lat.columns].round(1)
+        st.dataframe(mostrar, width="stretch")
+    st.caption("Latencia vacía = no detecta ese fallo. Las falsas alarmas se cuentan en las semanas "
+               "normales de cada partición (10 + 1,7 + 2,1 + 7,4). El umbral de cada modelo sale de "
+               "0,5 falsas alarmas por semana en entrenamiento (apartados 5.5 y 5.6 del notebook).")
+
+
+def seccion_costes():
+    st.markdown("¿A partir de qué umbral conviene que el modelo avise? Depende de lo que cueste cada "
+                "error. Unidad: **una falsa alarma = 1**. Un fallo no detectado a tiempo (en menos "
+                "de 60 minutos) cuesta `C_FN`, y cada minuto de retraso suma el coste por minuto.")
+    c = cargar_resultados("curva_costes")
+    a, b = st.columns(2)
+    cfn = a.slider("Coste de un fallo no detectado (C_FN)", 1, 100, 10)
+    cmin = b.slider("Coste por minuto de retraso", 0.0, 0.2, 0.05, step=0.01)
+    fig = go.Figure()
+    filas = []
+    for det, sub in c.groupby("detector"):
+        g = coste_por_umbral(sub, cfn, 1, cmin)
+        fig.add_scatter(x=g.index, y=g["coste"], mode="lines+markers", name=det)
+        mejor = g["coste"].idxmin()
+        filas.append({"detector": det, "umbral óptimo": round(mejor, 3),
+                      "fallos no detectados": int(g.loc[mejor, "no_detectados"]),
+                      "falsas alarmas": int(g.loc[mejor, "falsas_alarmas"]),
+                      "retraso total (min)": round(g.loc[mejor, "retraso_total_min"], 1),
+                      "coste": round(g.loc[mejor, "coste"], 1)})
+    fig.update_layout(xaxis_title="umbral del modelo", yaxis_title="coste total", height=380,
+                      margin=dict(l=10, r=10, t=20, b=10))
+    st.plotly_chart(fig, width="stretch")
+    st.dataframe(pd.DataFrame(filas).set_index("detector"), width="stretch")
+    st.caption("Predicciones fuera de muestra (cada fallo con el modelo entrenado sin él). Los "
+               "supuestos de 60 minutos y coste por minuto son nuestros (apartado 5.7 del notebook).")
+
+
+def seccion_anticipacion():
+    st.markdown("Antes de reformular el problema se intentó **avisar horas antes** del inicio del fallo, "
+                "con varios modelos y conjuntos de variables (apartados 5.1 a 5.4).")
+    r = pd.concat([cargar_resultados("resultados_modelos"), cargar_resultados("resultados_modelos_ctx")])
+    avisan = r[r["avisa antes"]]
+    c = st.columns(3)
+    c[0].metric("Filas probadas (modelo x fallo)", len(r))
+    c[1].metric("Avisan antes del inicio", len(avisan))
+    if len(avisan):
+        c[2].metric("Mayor antelación", f"{avisan['antelación (h)'].max() * 60:.0f} min")
+        a = avisan.iloc[0]
+        st.success(f"Solo avisa antes: **{a['experimento']}** en el fallo {int(a['fallo'])}, "
+                   f"{a['antelación (h)'] * 60:.0f} minutos antes del inicio. En los fallos 2 y 3 "
+                   "ningún modelo ve señal antes de empezar.")
+    tabla = r.pivot_table(index="experimento", columns="fallo", values="AUC", sort=False)
+    tabla.columns = [f"AUC F{int(c)}" for c in tabla.columns]
+    st.markdown("**AUC por modelo y fallo** (0,5 = no separa lo previo de lo normal):")
+    st.dataframe(tabla.round(2), width="stretch")
+    with st.expander("Tabla completa"):
+        cols = [c for c in ["experimento", "fallo", "AUC", "falsas alarmas/semana", "avisa antes",
+                            "antelación (h)"] if c in r.columns]
+        st.dataframe(r[cols].round(3), width="stretch", hide_index=True)
+
+
+# ---------------------------------------------------------------------------
+# Página de predicción (llama a la API de BentoML)
+# ---------------------------------------------------------------------------
+MINUTOS_INICIALES = {1: 120, 2: 45, 3: 45, 4: 45}   # F1 no tiene lecturas válidas justo después de empezar
+ESCENARIOS = {"Fallo 1": 1, "Fallo 2": 2, "Fallo 3": 3, "Fallo 4": 4, "Hora normal (junio)": 0}
+NORMAL_FIN = pd.Timestamp("2020-06-22 00:00")
+
+
+@st.cache_data
+def cargar_demo():
+    return pd.read_parquet(DATOS / "demo_lecturas.parquet")
+
+
+def llamar_api(url, endpoint, lecturas):
+    """POST a la API. Devuelve (respuesta, error)."""
+    d = lecturas.copy()
+    d["timestamp"] = d["timestamp"].astype(str)
+    try:
+        r = requests.post(f"{url.rstrip('/')}/{endpoint}", json={"lecturas": d.to_dict("records")}, timeout=180)
+    except requests.exceptions.ConnectionError:
+        return None, ("No se puede conectar con la API. Arráncala en otra terminal con: "
+                      "`bentoml serve service:APU`")
+    if r.status_code != 200:
+        return None, f"La API responde {r.status_code}: {r.text}"
+    return r.json(), None
+
+
+def pagina_prediccion():
+    st.title("Predicción")
+    faltan = [a for a in ["demo_lecturas", "valvula_serie", "valvula_semanal"]
+              if not (DATOS / f"{a}.parquet").exists()]
+    if faltan:
+        st.error("Faltan ficheros en data/: " + ", ".join(faltan) + ". Se generan ejecutando el "
+                 "notebook proyecto.ipynb (apartado 5.9).")
+        return
+    url = st.sidebar.text_input("URL de la API", "http://localhost:3000")
+    st.caption("Las lecturas salen de data/demo_lecturas.parquet (alrededor de cada fallo y 10 días "
+               "normales) y se envían a la API, que devuelve la decisión.")
+    pestanas = st.tabs(["Detector de averías", "Válvula DV"])
+    with pestanas[0]:
+        seccion_detector(url)
+    with pestanas[1]:
+        seccion_valvula(url)
+
+
+def seccion_detector(url):
+    demo = cargar_demo()
+    f = fallos().set_index("fallo")
+    escenario = st.selectbox("Escenario", list(ESCENARIOS))
+    k = ESCENARIOS[escenario]
+    if k:
+        minutos = st.slider("Minutos desde el inicio real del fallo", -120, 180, MINUTOS_INICIALES[k], step=5,
+                            key=f"minutos_{k}")
+        instante = f.loc[k, "inicio"] + pd.Timedelta(minutes=minutos)
+        st.write(f"Instante evaluado: **{instante}** (el fallo empieza a las {f.loc[k, 'inicio']}).")
+    else:
+        dia = st.slider("Día", pd.Timestamp("2020-06-13").date(), pd.Timestamp("2020-06-21").date(),
+                        pd.Timestamp("2020-06-20").date())
+        hora = st.slider("Hora", 0, 23, 12)
+        instante = pd.Timestamp(dia) + pd.Timedelta(hours=hora)
+        st.write(f"Instante evaluado: **{instante}**.")
+    lecturas = demo[(demo["timestamp"] > instante - pd.Timedelta(minutes=60)) & (demo["timestamp"] <= instante)]
+    cubierto = (lecturas["timestamp"].max() - lecturas["timestamp"].min()) / pd.Timedelta("1min") if len(lecturas) else 0
+    if cubierto < 59:
+        st.warning(f"En ese instante solo hay {cubierto:.0f} minutos de lecturas válidas en la última hora "
+                   "(hay huecos o lecturas congeladas, que se descartan). La API necesita 60: prueba con "
+                   "otro instante.")
+        resp, error = None, None
+    else:
+        resp, error = llamar_api(url, "detectar", lecturas)
+    if resp is None and error is None:
+        pass
+    elif error:
+        st.error(error)
+    else:
+        if resp["alarma"]:
+            st.error("ALARMA: avería detectada")
+        else:
+            st.success("Sin alarma")
+        c = st.columns(4)
+        c[0].metric("Probabilidad del modelo", f"{resp['probabilidad']:.4f}", help=f"Umbral {resp['umbral']}")
+        c[1].metric("Ventanas seguidas sobre el umbral", resp["ventanas_seguidas_sobre_umbral"],
+                    help="Hacen falta 3")
+        c[2].metric("Minutos seguidos en carga", f"{resp['minutos_en_carga']:.0f}", help="La regla salta a los 30")
+        c[3].metric("Alarma del modelo / de la regla",
+                    f"{'sí' if resp['alarma_modelo'] else 'no'} / {'sí' if resp['alarma_regla'] else 'no'}")
+        with st.expander("Respuesta de la API"):
+            st.json(resp)
+    fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.08,
+                        subplot_titles=["Corriente del motor", "Compresor (COMP: 0 = en carga)"])
+    fig.add_scatter(x=lecturas["timestamp"], y=lecturas["Motor_current"], mode="lines", showlegend=False, row=1, col=1)
+    fig.add_scatter(x=lecturas["timestamp"], y=lecturas["COMP"], mode="lines", line_shape="hv",
+                    showlegend=False, row=2, col=1)
+    fig.update_layout(height=380, margin=dict(l=10, r=10, t=40, b=10))
+    st.plotly_chart(fig, width="stretch")
+    st.caption("Última hora de lecturas que recibe la API. Un fallo de aire se nota en que el compresor "
+               "no deja de cargar.")
+
+
+def seccion_valvula(url):
+    st.markdown("Aviso de mantenimiento a escala de **semanas**: mientras el compresor carga, la presión "
+                "de la válvula DV debe ser 0. El indicador se enciende con 3 ciclos de carga con la DV "
+                "abierta en 7 días, o con algún mini-episodio con la DV abierta (apartado 5.8).")
+    demo = cargar_demo()
+    f = fallos().set_index("fallo")
+    escenario = st.selectbox("Escenario", list(ESCENARIOS), key="escenario_valvula")
+    k = ESCENARIOS[escenario]
+    instante = f.loc[k, "inicio"] if k else NORMAL_FIN
+    st.write(f"Instante evaluado: **{instante}**. La API recibe los 7 días anteriores.")
+    lecturas = demo[(demo["timestamp"] > instante - pd.Timedelta(days=7)) & (demo["timestamp"] <= instante)]
+    resp, error = llamar_api(url, "valvula", lecturas[["timestamp", "COMP", "DV_pressure"]])
+    if error:
+        st.error(error)
+    else:
+        if resp["encendido"]:
+            st.error("Indicador ENCENDIDO: revisar la válvula DV")
+        else:
+            st.success("Indicador apagado")
+        c = st.columns(3)
+        c[0].metric("Ciclos con la DV abierta (7 días)", resp["ciclos_con_dv"])
+        c[1].metric("Mini-episodios con la DV abierta", resp["mini_episodios_con_dv"])
+        c[2].metric("Días de lecturas recibidas", resp["dias_cubiertos"])
+    serie = cargar_resultados("valvula_serie")
+    semanal = cargar_resultados("valvula_semanal")
+    fig = go.Figure()
+    fig.add_bar(x=semanal["semana"], y=semanal["pct"], marker_color="#C44E52", name="% ciclos con DV abierta")
+    for a, b in tramos(serie.loc[serie["encendido"], "hora"]):
+        fig.add_vrect(x0=a, x1=b, fillcolor="#DD8452", opacity=0.2, line_width=0)
+    for _, fa in fallos().iterrows():
+        fig.add_vline(x=fa["inicio"], line_dash="dash", line_color="black",
+                      annotation_text=f"F{fa['fallo']}")
+    fig.update_layout(height=340, yaxis_title="% de ciclos con la DV abierta", showlegend=False,
+                      margin=dict(l=10, r=10, t=20, b=10))
+    st.plotly_chart(fig, width="stretch")
+    st.caption("Barras: porcentaje semanal de ciclos normales con la DV abierta. Zona naranja: el "
+               "indicador está encendido. Líneas: inicio de cada fallo. Los fallos 1 a 3 y los episodios "
+               "sin documentar son una misma avería de la válvula; el fallo 4 no se anticipa por aquí.")
+
+
+# ---------------------------------------------------------------------------
 # Navegación
 # ---------------------------------------------------------------------------
-def pagina_pendiente(nombre):
-    def _pagina():
-        st.title(nombre)
-        st.info("Pendiente: la añade otro rol del equipo.")
-    return _pagina
-
-
 PAGINAS = {
     "Datos": pagina_datos,
-    "Modelos": pagina_pendiente("Modelos"),
-    "Predicción": pagina_pendiente("Predicción"),
+    "Modelos": pagina_modelos,
+    "Predicción": pagina_prediccion,
 }
 
 elegida = st.sidebar.radio("Página", list(PAGINAS))

@@ -240,3 +240,64 @@ def resumen_por_hora(df):
                                     "pct_congelado": "mean", "pct_fallo": "mean",
                                     "pct_dudoso": "mean", "timestamp": "size"})
     return salida.rename(columns={"en_carga": "pct_carga", "timestamp": "lecturas"}).reset_index()
+
+
+# ---------------------------------------------------------------------------
+# Indicador de la válvula DV (aviso de mantenimiento, a escala de semanas)
+# ---------------------------------------------------------------------------
+# Mientras el compresor carga, la presión de la DV debe ser 0. Los fallos 1 a 3 y los episodios sin
+# documentar son una misma avería: la válvula se abre durante la carga y se escapa aire (informe de
+# Igor, `pruebas/Igor_pruebas`). El indicador solo cuenta ciclos de carga con la DV abierta, sin entrenar.
+DV_ABIERTA_BAR = 0.3         # presión en la DV por encima de la cual se considera abierta
+DV_MIN_LECTURAS = 2          # lecturas (de 10 s) con la DV abierta para contar un ciclo: 20 s o más
+CICLO_NORMAL_MAX_MIN = 10    # un ciclo de carga normal dura hasta 10 minutos
+MINI_EPISODIO_MAX_MIN = 60   # entre 10 y 60 minutos es un mini-episodio; más, un episodio
+INDICADOR_MIN_CICLOS = 3     # el indicador se enciende con 3 ciclos con DV abierta ...
+INDICADOR_DIAS = 7           # ... en los últimos 7 días, o con algún mini-episodio con DV abierta
+
+
+def ciclos_carga_dv(df):
+    """Un ciclo de carga por fila, con cuántas lecturas tuvo la DV abierta.
+
+    `df` necesita timestamp, COMP y DV_pressure (y segmento y congelado, si existen). La última
+    lectura de cada carga no cuenta: al acabar la carga la DV se abre siempre un instante.
+    Devuelve inicio, fin, lecturas_dv, minutos, con_dv y tipo (`ciclo`, `mini` o `largo`).
+    """
+    d = df[["timestamp", "COMP", "DV_pressure"] + [c for c in ("segmento", "congelado") if c in df.columns]]
+    d = d.sort_values("timestamp")
+    if "congelado" in d.columns:
+        d = d[~d["congelado"].astype(bool)]
+    d = d.reset_index(drop=True)
+    seg = d["segmento"] if "segmento" in d.columns else (d["timestamp"].diff().dt.total_seconds() > 60).cumsum()
+    carga = d["COMP"] == 0
+    d["id"] = ((carga != carga.shift()) | (seg != seg.shift())).cumsum()
+    c = d[carga].copy()
+    c["ultima"] = c["id"] != c["id"].shift(-1)
+    c["dv"] = (c["DV_pressure"] > DV_ABIERTA_BAR) & ~c["ultima"]
+    ciclos = c.groupby("id").agg(inicio=("timestamp", "first"), fin=("timestamp", "last"),
+                                 lecturas_dv=("dv", "sum")).reset_index(drop=True)
+    ciclos["minutos"] = (ciclos["fin"] - ciclos["inicio"]).dt.total_seconds() / 60
+    ciclos["con_dv"] = ciclos["lecturas_dv"] >= DV_MIN_LECTURAS
+    ciclos["tipo"] = np.select([ciclos["minutos"] <= CICLO_NORMAL_MAX_MIN, ciclos["minutos"] < MINI_EPISODIO_MAX_MIN],
+                               ["ciclo", "mini"], "largo")
+    return ciclos
+
+
+def indicador_valvula(ciclos, ahora, dias=INDICADOR_DIAS, min_ciclos=INDICADOR_MIN_CICLOS):
+    """Estado del indicador en el instante `ahora`, con los ciclos de `ciclos_carga_dv`."""
+    ahora = pd.Timestamp(ahora)
+    r = ciclos[ciclos["con_dv"] & (ciclos["inicio"] > ahora - pd.Timedelta(days=dias)) & (ciclos["inicio"] <= ahora)]
+    n_ciclos, n_mini = int((r["tipo"] == "ciclo").sum()), int((r["tipo"] == "mini").sum())
+    return {"ciclos_con_dv": n_ciclos, "mini_episodios_con_dv": n_mini,
+            "encendido": bool(n_ciclos >= min_ciclos or n_mini >= 1)}
+
+
+def indicador_valvula_serie(ciclos, instantes, dias=INDICADOR_DIAS, min_ciclos=INDICADOR_MIN_CICLOS):
+    """El mismo indicador en muchos instantes a la vez (serie booleana indexada por `instantes`)."""
+    t = pd.DatetimeIndex(instantes).to_numpy()
+    ventana = np.timedelta64(dias, "D")
+
+    def cuenta(tipo):
+        a = np.sort(ciclos.loc[ciclos["con_dv"] & (ciclos["tipo"] == tipo), "inicio"].to_numpy())
+        return np.searchsorted(a, t, side="right") - np.searchsorted(a, t - ventana, side="right")
+    return pd.Series((cuenta("ciclo") >= min_ciclos) | (cuenta("mini") >= 1), index=pd.DatetimeIndex(instantes))
