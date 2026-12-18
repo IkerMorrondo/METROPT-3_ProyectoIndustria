@@ -113,13 +113,62 @@ def pagina_datos():
                  "notebook proyecto.ipynb (apartados 4.1, 4.4 y 4.7).")
         return
 
-    pestanas = st.tabs(["Señales", "Ventanas y características", "PCA"])
+    pestanas = st.tabs(["Señales", "Ventanas y características", "PCA", "Estadísticos y correlaciones"])
     with pestanas[0]:
         seccion_senales()
     with pestanas[1]:
         seccion_ventanas()
     with pestanas[2]:
         seccion_pca()
+    with pestanas[3]:
+        seccion_estadisticos()
+
+
+# ---------------------------------------------------------------------------
+# Estadísticos y correlaciones
+# ---------------------------------------------------------------------------
+def seccion_estadisticos():
+    st.markdown("Estadísticos descriptivos y correlaciones de las variables. Elige sobre qué datos y qué "
+                "variables mirar.")
+    origen = st.radio("Datos", ["Señales (media por hora)", "Características de las ventanas"],
+                      horizontal=True)
+    if origen.startswith("Señales"):
+        datos = cargar_resumen()
+        opciones = SENALES + ["pct_carga"]
+        por_defecto = SENALES
+        etiquetas = None
+    else:
+        minutos = st.radio("Tamaño de la ventana", [5, 10, 15], index=1, horizontal=True,
+                           format_func=lambda m: f"{m} min", key="minutos_estadisticos")
+        datos = cargar_ventanas(minutos)
+        opciones = COLUMNAS_CARACT + COLUMNAS_CONTEXTO
+        por_defecto = ["pct_carga", "TP3_media", "H1_media", "Oil_temperature_media", "Motor_current_media",
+                       "DV_pressure_media"]
+        etiquetas = st.radio("Ventanas", ["todas", "normal", "preaviso"], horizontal=True,
+                             help="Preaviso: las 2 horas anteriores a cada fallo.")
+        if etiquetas != "todas":
+            datos = datos[datos["etiqueta"] == etiquetas]
+    elegidas = st.multiselect("Variables", opciones, default=[c for c in por_defecto if c in opciones])
+    if len(elegidas) < 1:
+        st.warning("Elige al menos una variable.")
+        return
+    st.markdown("**Estadísticos descriptivos**")
+    tabla = datos[elegidas].describe().T
+    tabla["faltan (%)"] = datos[elegidas].isna().mean() * 100
+    st.dataframe(tabla.round(3), width="stretch")
+    st.caption(f"{len(datos):,} filas.")
+    if len(elegidas) < 2:
+        st.info("Elige al menos dos variables para ver la correlación.")
+        return
+    metodo = st.radio("Correlación", ["pearson", "spearman"], horizontal=True,
+                      format_func=lambda m: "Pearson (lineal)" if m == "pearson" else "Spearman (por rangos)")
+    corr = datos[elegidas].corr(method=metodo)
+    fig = px.imshow(corr, zmin=-1, zmax=1, color_continuous_scale="RdBu_r", text_auto=".2f", aspect="auto")
+    fig.update_layout(height=max(380, 38 * len(elegidas)), margin=dict(l=10, r=10, t=20, b=10))
+    st.plotly_chart(fig, width="stretch")
+    st.caption("Cerca de 1 o -1: las dos variables se mueven juntas (o al revés). Cerca de 0: no hay "
+               "relación. Variables muy correlacionadas aportan información repetida, que es la razón de "
+               "quitar 6 características en 4.6.")
 
 
 def seccion_senales():
@@ -253,13 +302,16 @@ def pagina_modelos():
         st.error("Faltan ficheros en data/: " + ", ".join(faltan) + ". Se generan ejecutando el "
                  "notebook proyecto.ipynb (apartados 5.x).")
         return
-    pestanas = st.tabs(["Detección del fallo en curso", "Coste de los errores", "Anticipación"])
+    pestanas = st.tabs(["Detección del fallo en curso", "Coste de los errores", "Anticipación",
+                        "Entrenar y comparar"])
     with pestanas[0]:
         seccion_deteccion()
     with pestanas[1]:
         seccion_costes()
     with pestanas[2]:
         seccion_anticipacion()
+    with pestanas[3]:
+        seccion_entrenar()
 
 
 def seccion_deteccion():
@@ -346,6 +398,275 @@ def seccion_anticipacion():
 
 
 # ---------------------------------------------------------------------------
+# Entrenar y comparar modelos (interactivo)
+# ---------------------------------------------------------------------------
+ALGORITMOS_APP = {"Regresión logística": "logistica", "Random Forest": "bosque",
+                  "Boosting (HistGradientBoosting)": "hgb", "Red neuronal (MLP)": "mlp",
+                  "Isolation Forest (sin etiquetas)": "iforest"}
+CONJUNTOS = {"26 características seleccionadas": "todas",
+             "Sin aceite ni presión de la válvula DV": "sin_dia",
+             "Solo carga del compresor": "carga",
+             "Elegir a mano": "manual"}
+SOLO_CARGA = ["pct_carga", "inicios_carga", "min_carga_seguida"]
+
+
+@st.cache_data
+def cargar_ventanas_det():
+    return pd.read_parquet(DATOS / "ventanas_deteccion.parquet")
+
+
+def _columnas_conjunto(clave, manual):
+    if clave == "todas":
+        return list(COLUMNAS_SELECCION)
+    if clave == "sin_dia":
+        return [c for c in COLUMNAS_SELECCION if not c.startswith(("Oil_temperature", "DV_pressure"))]
+    if clave == "carga":
+        return SOLO_CARGA
+    return list(manual)
+
+
+def _capas(texto):
+    return tuple(int(x) for x in texto.strip("()").split(",") if x.strip())
+
+
+def _hiperparametros(alg):
+    """Controles de los hiperparámetros del algoritmo elegido. Devuelve el dict `params`."""
+    if alg == "logistica":
+        return {"C": st.select_slider("C (más alto = menos regularización)",
+                                      [0.001, 0.01, 0.1, 1.0, 10.0, 100.0], value=1.0)}
+    if alg == "bosque":
+        return {"n_estimators": st.slider("Número de árboles", 20, 300, 100, 20),
+                "max_depth": st.slider("Profundidad máxima", 2, 14, 8)}
+    if alg == "hgb":
+        return {"max_depth": st.slider("Profundidad máxima", 2, 8, 4),
+                "learning_rate": st.select_slider("Tasa de aprendizaje", [0.01, 0.03, 0.05, 0.1, 0.3],
+                                                  value=0.05)}
+    if alg == "mlp":
+        capas = st.selectbox("Capas ocultas", ["(16,)", "(32, 16)", "(64, 32)"], index=1)
+        return {"hidden_layer_sizes": _capas(capas),
+                "alpha": st.select_slider("Regularización alpha", [1e-5, 1e-4, 1e-3, 1e-2, 1e-1], value=1e-3)}
+    return {"n_estimators": st.slider("Número de árboles", 50, 300, 100, 50)}
+
+
+def _entrenar_y_puntuar(alg, columnas, pca, ratio, params, k):
+    """Entrena con los otros tres fallos (más 24 h de margen) y puntúa el bloque `k`."""
+    from modeling import Especificacion, entrenar, particion, puntuar
+    v = cargar_ventanas_det()
+    esp = Especificacion("app", algoritmo=alg, columnas=tuple(columnas),
+                         pca=0.95 if pca else None, ratio=ratio)
+    entrena_m, prueba_m = particion(v, k)
+    entrenamiento = v[entrena_m & (v["etiqueta"] != "preaviso")]
+    prueba = v[prueba_m].sort_values("timestamp").reset_index(drop=True)
+    modelo = entrenar(esp, entrenamiento, 0, positiva="fallo", params=params)
+    if modelo is None:
+        return esp, None, prueba, None
+    return esp, modelo, prueba, puntuar(modelo, prueba, esp)
+
+
+def _importancias(modelo, columnas, pca):
+    if pca:
+        return None
+    clf = modelo.named_steps["clf"]
+    if hasattr(clf, "feature_importances_"):
+        return pd.Series(clf.feature_importances_, index=columnas)
+    if hasattr(clf, "coef_"):
+        return pd.Series(np.abs(clf.coef_[0]), index=columnas)
+    return None
+
+
+def _umbral_f1(prueba, p, probabilidad):
+    """Umbral inicial: el que da mejor F1 por ventana (el usuario lo puede mover después)."""
+    from sklearn.metrics import precision_recall_curve
+    ok = (prueba["etiqueta"] != "preaviso").to_numpy()
+    y = (prueba["etiqueta"] == "fallo").to_numpy()[ok]
+    pr, rc, th = precision_recall_curve(y, p[ok])
+    f1 = 2 * pr[:-1] * rc[:-1] / np.maximum(pr[:-1] + rc[:-1], 1e-12)
+    mejor = float(th[int(np.argmax(f1))]) if len(th) else 0.5
+    return round(mejor, 2) if probabilidad else mejor
+
+
+def _metricas(ejec, umbral, con_regla):
+    """Métricas de una ejecución con un umbral: por ventana (matriz de confusión) y por evento."""
+    from modeling import evaluar_deteccion, inicios_alarma
+    prueba, p = ejec["prueba"], ejec["puntuacion"]
+    ok = (prueba["etiqueta"] != "preaviso").to_numpy()
+    y = (prueba["etiqueta"] == "fallo").to_numpy()[ok]
+    pred = p[ok] >= umbral
+    tp, fp = int((pred & y).sum()), int((pred & ~y).sum())
+    fn, tn = int((~pred & y).sum()), int((~pred & ~y).sum())
+    prec = tp / (tp + fp) if tp + fp else 0.0
+    rec = tp / (tp + fn) if tp + fn else 0.0
+    f1 = 2 * prec * rec / (prec + rec) if prec + rec else 0.0
+    extra = None
+    if con_regla:
+        extra = inicios_alarma(prueba["timestamp"], (prueba["min_carga_seguida"] >= 30).to_numpy(), 1)
+    ev = evaluar_deteccion(prueba, p, umbral, ejec["inicio"], ejec["fin"], 3, 12, extra)
+    return {"tp": tp, "fp": fp, "fn": fn, "tn": tn, "precisión": prec, "recall": rec, "F1": f1, **ev}
+
+
+def _curvas(ejec):
+    """ROC y precisión-recall de la ejecución (se calculan una vez y se guardan)."""
+    if "curvas" not in ejec:
+        from sklearn.metrics import precision_recall_curve, roc_curve
+        prueba, p = ejec["prueba"], ejec["puntuacion"]
+        ok = (prueba["etiqueta"] != "preaviso").to_numpy()
+        y = (prueba["etiqueta"] == "fallo").to_numpy()[ok]
+        fpr, tpr, _ = roc_curve(y, p[ok])
+        pr, rc, _ = precision_recall_curve(y, p[ok])
+        a, b = max(len(fpr) // 400, 1), max(len(pr) // 400, 1)
+        ejec["curvas"] = (fpr[::a], tpr[::a], rc[::b], pr[::b])
+    return ejec["curvas"]
+
+
+def seccion_entrenar():
+    import time
+    if not (DATOS / "ventanas_deteccion.parquet").exists():
+        st.info("Falta `data/ventanas_deteccion.parquet`. Se genera ejecutando la celda «Datos para la "
+                "app» del notebook (apartado 5.9).")
+        return
+    st.markdown("Entrena aquí tu propio detector del **fallo en curso**: eliges el algoritmo, las "
+                "características y los hiperparámetros, y se entrena con tres fallos para probarlo en el "
+                "cuarto (el mismo método del notebook, con 24 h de margen). Después puedes mover el umbral "
+                "sin volver a entrenar y comparar varias pruebas.")
+    if "ejecuciones" not in st.session_state:
+        st.session_state["ejecuciones"] = []
+
+    c1, c2 = st.columns(2)
+    with c1:
+        nombre_alg = st.selectbox("Algoritmo", list(ALGORITMOS_APP))
+        alg = ALGORITMOS_APP[nombre_alg]
+        k = st.selectbox("Fallo que se deja para probar", [1, 2, 3, 4], index=3,
+                         format_func=lambda x: f"Fallo {x} (se entrena con los otros tres)")
+        conjunto = CONJUNTOS[st.selectbox("Características", list(CONJUNTOS))]
+        manual = []
+        if conjunto == "manual":
+            manual = st.multiselect("Elige las características", list(COLUMNAS_SELECCION) + ["min_carga_seguida"],
+                                    default=["pct_carga", "TP3_media", "H1_media"])
+        pca = st.checkbox("Reducir con PCA (95 % de la varianza)", value=False)
+    with c2:
+        st.markdown("**Hiperparámetros**")
+        params = _hiperparametros(alg)
+        ratio = 50
+        if alg != "iforest":
+            ratio = st.slider("Ventanas normales por cada ventana de fallo (submuestreo)", 5, 100, 50, 5)
+
+    columnas = _columnas_conjunto(conjunto, manual)
+    if not columnas:
+        st.warning("Elige al menos una característica.")
+    elif st.button("Entrenar y evaluar", type="primary"):
+        t0 = time.time()
+        with st.spinner("Entrenando..."):
+            esp, modelo, prueba, p = _entrenar_y_puntuar(alg, columnas, pca, ratio, params, k)
+        if modelo is None:
+            st.error("No hay ventanas para entrenar con esta partición.")
+        else:
+            f = fallos().set_index("fallo")
+            probabilidad = alg != "iforest"
+            umbral = _umbral_f1(prueba, p, probabilidad)
+            ejecs = st.session_state["ejecuciones"]
+            ejecs.append({"id": len(ejecs) + 1, "modelo": nombre_alg, "alg": alg, "fallo": k,
+                          "n_car": len(columnas), "pca": pca, "params": params, "ratio": ratio,
+                          "prueba": prueba, "puntuacion": p, "inicio": f.loc[k, "inicio"],
+                          "fin": f.loc[k, "fin"], "segundos": time.time() - t0,
+                          "imp": _importancias(modelo, columnas, pca), "probabilidad": probabilidad,
+                          "umbral": umbral})
+            st.session_state["ver"] = ejecs[-1]["id"]
+
+    ejecs = st.session_state["ejecuciones"]
+    if not ejecs:
+        return
+    st.divider()
+    ids = [x["id"] for x in ejecs]
+    ver = st.selectbox("Prueba que se muestra", ids[::-1], key="ver",
+                       format_func=lambda i: f"#{i} · {ejecs[i-1]['modelo']} · fallo {ejecs[i-1]['fallo']}")
+    e = ejecs[ver - 1]
+    st.caption(f"Entrenada en {e['segundos']:.0f} s · {e['n_car']} características"
+               f"{' + PCA' if e['pca'] else ''} · {e['params']}")
+
+    p = e["puntuacion"]
+    if e["probabilidad"]:
+        lo, hi, paso = 0.0, 1.0, 0.01
+        ayuda = "Probabilidad mínima para que una ventana cuente como fallo. El detector final usa 0,99."
+    else:
+        lo, hi = float(np.min(p)), float(np.max(p))
+        paso = (hi - lo) / 200
+        ayuda = "Puntuación de anomalía: cuanto más alta, más rara es la ventana."
+    u = st.slider("Umbral", lo, hi, float(min(max(e["umbral"], lo), hi)), paso, help=ayuda,
+                  key=f"umbral_{ver}")
+    e["umbral"] = u
+    con_regla = st.checkbox("Añadir la regla de 30 min seguidos en carga (detector combinado)",
+                            key=f"regla_{ver}")
+    m = _metricas(e, u, con_regla)
+
+    a, b, c, d = st.columns(4)
+    a.metric("Precisión", f"{m['precisión']:.2f}")
+    b.metric("Recall", f"{m['recall']:.2f}")
+    c.metric("F1", f"{m['F1']:.2f}")
+    d.metric("AUC", f"{m['AUC']:.3f}")
+    st.caption("Precisión, recall y F1 son por ventana de 10 min (fallo frente a normal; las ventanas de "
+               "preaviso no cuentan). Las alarmas reales exigen 3 ventanas seguidas por encima del umbral.")
+    a, b, c = st.columns(3)
+    lat = m["latencia (min)"]
+    a.metric("Latencia (min)", "no detecta" if np.isnan(lat) else f"{lat:.1f}")
+    b.metric("Falsas alarmas / semana", f"{m['falsas alarmas/semana']:.2f}")
+    c.metric("Falsas alarmas (total)", f"{m['falsas alarmas']}")
+
+    izq, der = st.columns(2)
+    with izq:
+        conf = pd.DataFrame([[m["tn"], m["fp"]], [m["fn"], m["tp"]]],
+                            index=["Real: normal", "Real: fallo"], columns=["Pred.: normal", "Pred.: fallo"])
+        fig = px.imshow(conf, text_auto=",", color_continuous_scale="Blues", aspect="auto",
+                        title="Matriz de confusión (ventanas)")
+        fig.update_layout(coloraxis_showscale=False, height=330, margin=dict(t=50, b=10))
+        st.plotly_chart(fig, width="stretch")
+    with der:
+        fig = go.Figure()
+        for x in ejecs:
+            fpr, tpr, _, _ = _curvas(x)
+            fig.add_scatter(x=fpr, y=tpr, mode="lines", name=f"#{x['id']} {x['modelo']} (F{x['fallo']})",
+                            line=dict(width=3 if x["id"] == ver else 1.2))
+        fig.add_scatter(x=[0, 1], y=[0, 1], mode="lines", line=dict(dash="dot", color="gray"),
+                        showlegend=False)
+        fig.update_layout(title="Curva ROC (todas las pruebas)", xaxis_title="Falsos positivos (tasa)",
+                          yaxis_title="Recall", height=330, margin=dict(t=50, b=10))
+        st.plotly_chart(fig, width="stretch")
+
+    izq, der = st.columns(2)
+    with izq:
+        _, _, rc, pr = _curvas(e)
+        fig = go.Figure(go.Scatter(x=rc, y=pr, mode="lines"))
+        fig.update_layout(title=f"Precisión-recall de la prueba #{ver}", xaxis_title="Recall",
+                          yaxis_title="Precisión", height=330, margin=dict(t=50, b=10))
+        st.plotly_chart(fig, width="stretch")
+    with der:
+        if e["imp"] is not None:
+            top = e["imp"].sort_values().tail(10)
+            fig = go.Figure(go.Bar(x=top.values, y=top.index, orientation="h"))
+            fig.update_layout(title="Características más usadas (10 primeras)", height=330,
+                              margin=dict(t=50, b=10))
+            st.plotly_chart(fig, width="stretch")
+        else:
+            st.caption("Este modelo no da importancia de características (con PCA, boosting, red "
+                       "neuronal o Isolation Forest).")
+
+    st.markdown("**Comparación de pruebas** (cada una con su umbral actual):")
+    filas = []
+    for x in ejecs:
+        mx = _metricas(x, x["umbral"], st.session_state.get(f"regla_{x['id']}", False))
+        filas.append({"#": x["id"], "modelo": x["modelo"], "fallo probado": x["fallo"],
+                      "características": str(x["n_car"]) + (" + PCA" if x["pca"] else ""),
+                      "umbral": round(x["umbral"], 3), "AUC": mx["AUC"], "AP": mx["AP"],
+                      "precisión": mx["precisión"], "recall": mx["recall"], "F1": mx["F1"],
+                      "latencia (min)": mx["latencia (min)"],
+                      "falsas alarmas/semana": mx["falsas alarmas/semana"], "segundos": x["segundos"]})
+    st.dataframe(pd.DataFrame(filas).round(3), width="stretch", hide_index=True)
+    if st.button("Borrar las pruebas"):
+        st.session_state["ejecuciones"] = []
+        st.session_state.pop("ver", None)
+        st.rerun()
+
+
+# ---------------------------------------------------------------------------
 # Página de predicción (llama a la API de BentoML)
 # ---------------------------------------------------------------------------
 MINUTOS_INICIALES = {1: 120, 2: 45, 3: 45, 4: 45}   # F1 no tiene lecturas válidas justo después de empezar
@@ -383,11 +704,13 @@ def pagina_prediccion():
     url = st.sidebar.text_input("URL de la API", "http://localhost:3000")
     st.caption("Las lecturas salen de data/demo_lecturas.parquet (alrededor de cada fallo y 10 días "
                "normales) y se envían a la API, que devuelve la decisión.")
-    pestanas = st.tabs(["Detector de averías", "Válvula DV"])
+    pestanas = st.tabs(["Detector de averías", "Válvula DV", "Subir tus lecturas"])
     with pestanas[0]:
         seccion_detector(url)
     with pestanas[1]:
         seccion_valvula(url)
+    with pestanas[2]:
+        seccion_subida(url)
 
 
 def seccion_detector(url):
@@ -482,6 +805,85 @@ def seccion_valvula(url):
     st.caption("Barras: porcentaje semanal de ciclos normales con la DV abierta. Zona naranja: el "
                "indicador está encendido. Líneas: inicio de cada fallo. Los fallos 1 a 3 y los episodios "
                "sin documentar son una misma avería de la válvula; el fallo 4 no se anticipa por aquí.")
+
+
+COLUMNAS_API = ["timestamp", "TP2", "TP3", "H1", "DV_pressure", "Oil_temperature", "Motor_current", "COMP"]
+
+
+@st.cache_data
+def csv_ejemplo():
+    """Unos 70 minutos del fallo 3 (a los 45 min de empezar), para probar la subida."""
+    demo = cargar_demo()
+    inicio = fallos().set_index("fallo").loc[3, "inicio"] + pd.Timedelta(minutes=45)
+    t = demo[(demo["timestamp"] > inicio - pd.Timedelta(minutes=70)) & (demo["timestamp"] <= inicio)]
+    return t.to_csv(index=False).encode()
+
+
+def seccion_subida(url):
+    st.markdown("Sube un CSV con **tus propias lecturas** y envíalas a la API. Columnas necesarias: "
+                + ", ".join(f"`{c}`" for c in COLUMNAS_API) + ". Se evalúa en la **última lectura** del "
+                "fichero (el CSV original del dataset también vale).")
+    st.download_button("Descargar un CSV de ejemplo", csv_ejemplo(), "ejemplo_lecturas.csv", "text/csv")
+    archivo = st.file_uploader("Fichero CSV", type="csv")
+    modo = st.radio("Qué quieres comprobar", ["Detector de averías (última hora)",
+                                              "Indicador de la válvula DV (últimos 7 días)"], horizontal=True)
+    if archivo is None:
+        return
+    try:
+        d = pd.read_csv(archivo)
+    except Exception as e:  # fichero que no es un CSV legible
+        st.error(f"No se puede leer el fichero: {e}")
+        return
+    faltan = [c for c in COLUMNAS_API if c not in d.columns]
+    if modo.startswith("Indicador"):
+        faltan = [c for c in faltan if c in ("timestamp", "COMP", "DV_pressure")]
+    if faltan:
+        st.error("Faltan columnas: " + ", ".join(faltan))
+        return
+    d["timestamp"] = pd.to_datetime(d["timestamp"], errors="coerce")
+    d = d.dropna(subset=[c for c in COLUMNAS_API if c in d.columns]).sort_values("timestamp")
+    if d.empty:
+        st.error("No quedan lecturas válidas (revisa el formato de `timestamp` y los valores vacíos).")
+        return
+    d["COMP"] = d["COMP"].round().astype(int)
+    fin = d["timestamp"].max()
+    st.write(f"{len(d):,} lecturas, del {d['timestamp'].min()} al {fin}. Se evalúa en **{fin}**.")
+    if modo.startswith("Detector"):
+        lecturas = d[d["timestamp"] > fin - pd.Timedelta(minutes=60)][COLUMNAS_API]
+        cubierto = (lecturas["timestamp"].max() - lecturas["timestamp"].min()) / pd.Timedelta("1min")
+        if cubierto < 59:
+            st.warning(f"En la última hora solo hay {cubierto:.0f} minutos de lecturas. La API necesita 60.")
+            return
+        resp, error = llamar_api(url, "detectar", lecturas)
+        if error:
+            st.error(error)
+            return
+        if resp["alarma"]:
+            st.error("ALARMA: avería detectada")
+        else:
+            st.success("Sin alarma")
+        c = st.columns(4)
+        c[0].metric("Probabilidad del modelo", f"{resp['probabilidad']:.4f}", help=f"Umbral {resp['umbral']}")
+        c[1].metric("Ventanas seguidas sobre el umbral", resp["ventanas_seguidas_sobre_umbral"])
+        c[2].metric("Minutos seguidos en carga", f"{resp['minutos_en_carga']:.0f}")
+        c[3].metric("Alarma del modelo / de la regla",
+                    f"{'sí' if resp['alarma_modelo'] else 'no'} / {'sí' if resp['alarma_regla'] else 'no'}")
+    else:
+        lecturas = d[d["timestamp"] > fin - pd.Timedelta(days=7)][["timestamp", "COMP", "DV_pressure"]]
+        resp, error = llamar_api(url, "valvula", lecturas)
+        if error:
+            st.error(error)
+            return
+        if resp["encendido"]:
+            st.error("Indicador ENCENDIDO: revisar la válvula DV")
+        else:
+            st.success("Indicador apagado")
+        c = st.columns(3)
+        c[0].metric("Ciclos con la DV abierta (7 días)", resp["ciclos_con_dv"])
+        c[1].metric("Mini-episodios con la DV abierta", resp["mini_episodios_con_dv"])
+        c[2].metric("Días de lecturas recibidas", resp["dias_cubiertos"])
+    with st.expander("Respuesta de la API"):
+        st.json(resp)
 
 
 # ---------------------------------------------------------------------------

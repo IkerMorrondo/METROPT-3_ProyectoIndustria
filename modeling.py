@@ -50,8 +50,13 @@ def sin_columnas(columnas, prefijos):
     return tuple(c for c in columnas if not any(c.startswith(p) for p in prefijos))
 
 
-def crear_modelo(esp, semilla=0):
-    """Pipeline sin ajustar: escalador, PCA opcional y clasificador."""
+def crear_modelo(esp, semilla=0, params=None):
+    """Pipeline sin ajustar: escalador, PCA opcional y clasificador.
+
+    `params` (opcional) cambia hiperparámetros del clasificador respecto a los de por defecto, por
+    ejemplo `{"max_depth": 5}`; lo usa el panel de entrenamiento de la app. Sin `params`, todo
+    queda igual que en el notebook.
+    """
     peso = "balanced" if esp.desbalanceo == "pesos" else None
     if esp.algoritmo == "logistica":
         clf = LogisticRegression(C=1.0, max_iter=1000, class_weight=peso, random_state=semilla)
@@ -72,6 +77,8 @@ def crear_modelo(esp, semilla=0):
         clf = IsolationForest(n_estimators=200, max_samples=1024, random_state=semilla, n_jobs=-1)
     else:
         raise ValueError(f"Algoritmo desconocido: {esp.algoritmo}")
+    if params:
+        clf.set_params(**params)
     pasos = [("escala", StandardScaler())]
     if esp.pca:
         pasos.append(("pca", PCA(n_components=esp.pca, random_state=semilla)))
@@ -113,11 +120,11 @@ def _submuestrear(entrenamiento, ratio, semilla, positiva="preaviso"):
     return pd.concat([pos, neg.sample(n, random_state=semilla)])
 
 
-def entrenar(esp, entrenamiento, semilla=0, positiva="preaviso"):
+def entrenar(esp, entrenamiento, semilla=0, positiva="preaviso", params=None):
     """Ajusta el pipeline con el entrenamiento (nunca con la prueba). Devuelve None si no hay positivas.
 
     `positiva` es la etiqueta que se quiere detectar: `preaviso` (anticipar, 5.2-5.4) o `fallo`
-    (detectar el fallo ya en curso, 5.5).
+    (detectar el fallo ya en curso, 5.5). `params` cambia hiperparámetros del clasificador (app).
     """
     if esp.algoritmo == "iforest":
         # sin etiquetas: solo ventanas normales (hasta 60.000, al azar, para ir rápido)
@@ -125,14 +132,14 @@ def entrenar(esp, entrenamiento, semilla=0, positiva="preaviso"):
         if len(normales) == 0:
             return None
         datos = normales.sample(min(len(normales), 60000), random_state=semilla)
-        modelo = crear_modelo(esp, semilla)
+        modelo = crear_modelo(esp, semilla, params)
         modelo.fit(datos[list(esp.columnas)])
         return modelo
     if (entrenamiento["etiqueta"] == positiva).sum() == 0:
         return None
     datos = (_submuestrear(entrenamiento, esp.ratio, semilla, positiva)
              if esp.desbalanceo == "submuestreo" else entrenamiento)
-    modelo = crear_modelo(esp, semilla)
+    modelo = crear_modelo(esp, semilla, params)
     modelo.fit(datos[list(esp.columnas)], datos["etiqueta"] == positiva)
     return modelo
 

@@ -29,8 +29,18 @@ fuga con al menos 2 horas de antelación sin falsas alarmas constantes?
 | `service.py` | API de BentoML |
 | `app.py` | App de Streamlit |
 | `models/` | Modelo final (`detector_apu.joblib`) |
-| `data/` | CSV y ficheros que genera el notebook (no se suben a GitHub) |
-| `pruebas/` | Análisis previos de Igor (notebooks e informe) |
+| `data/` | CSV y ficheros que genera el notebook (no se suben a GitHub; en la entrega en zip van los que necesita la app) |
+
+## Datos
+
+Dataset **MetroPT-3** (Davari, Veloso, Ribeiro y Gama, 2023), del repositorio UCI Machine Learning Repository, con
+licencia CC BY 4.0:
+
+- Página: https://archive.ics.uci.edu/dataset/791/metropt+3+dataset
+- DOI: https://doi.org/10.24432/C5VW3R
+
+Descarga el CSV, guárdalo como `data/MetroPT3(AirCompressor).csv` (unos 208 MB) y listo. El resto de ficheros de
+`data/` (parquet) los genera el notebook al ejecutarlo.
 
 ## Instalación
 
@@ -42,7 +52,7 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-Copia `MetroPT3(AirCompressor).csv` a `data/` (unos 208 MB, no se sube a GitHub).
+Antes de ejecutar nada, coloca el CSV en `data/` (ver *Datos*).
 
 ## Cómo ejecutarlo
 
@@ -60,7 +70,7 @@ Copia `MetroPT3(AirCompressor).csv` a `data/` (unos 208 MB, no se sube a GitHub)
    streamlit run app.py
    ```
 
-La página **Predicción** de la app necesita la API arrancada. La URL se puede cambiar en la barra lateral.
+La app tiene tres páginas: **Datos** (exploración, estadísticos y correlaciones), **Modelos** (resultados del notebook y la pestaña *Entrenar y comparar*, donde se entrenan y comparan modelos eligiendo algoritmo, características e hiperparámetros) y **Predicción**, que necesita la API arrancada (la URL se puede cambiar en la barra lateral) y permite subir un CSV propio de lecturas.
 
 ## API
 
