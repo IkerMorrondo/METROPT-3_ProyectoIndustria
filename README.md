@@ -33,14 +33,28 @@ fuga con al menos 2 horas de antelación sin falsas alarmas constantes?
 
 ## Datos
 
+
 Dataset **MetroPT-3** (Davari, Veloso, Ribeiro y Gama, 2023), del repositorio UCI Machine Learning Repository, con
 licencia CC BY 4.0:
 
 - Página: https://archive.ics.uci.edu/dataset/791/metropt+3+dataset
 - DOI: https://doi.org/10.24432/C5VW3R
 
-Descarga el CSV, guárdalo como `data/MetroPT3(AirCompressor).csv` (unos 208 MB) y listo. El resto de ficheros de
-`data/` (parquet) los genera el notebook al ejecutarlo.
+Por el límite de 50 MB de la entrega, este zip **no incluye cuatro ficheros de `data/`**:
+`MetroPT3(AirCompressor).csv` (el dato original, unos 208 MB), `features.parquet`, `features_5min.parquet` y
+`features_15min.parquet`.
+
+**Cómo conseguirlos (elige una opción):**
+
+1. Descarga `data_extra.zip` de [https://drive.google.com/drive/folders/1CK8asMSRnV6bGnwyRpNdnWaD0EHN7Vj8?usp=drive_link], copia los cuatro ficheros en `data/`.
+2. O baja el CSV original de la página de UCI, guárdalo como `data/MetroPT3(AirCompressor).csv` y ejecuta
+   `proyecto.ipynb` de arriba abajo: genera los tres `features*.parquet`.
+
+El resto de ficheros de `data/` (el parquet de ventanas de detección, la demo, la válvula, los resultados) ya
+vienen en el zip.
+
+Sin esos cuatro ficheros, la página **Datos** del panel de Streamlit avisa de que faltan; las páginas **Modelos** y
+**Predicción** funcionan con lo incluido (la API necesita además el modelo de `models/`, que sí va en el zip).
 
 ## Instalación
 
