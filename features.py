@@ -247,7 +247,7 @@ def resumen_por_hora(df):
 # ---------------------------------------------------------------------------
 # Mientras el compresor carga, la presión de la DV debe ser 0. Los fallos 1 a 3 y los episodios sin
 # documentar son una misma avería: la válvula se abre durante la carga y se escapa aire (informe de
-# Igor, `pruebas/Igor_pruebas`). El indicador solo cuenta ciclos de carga con la DV abierta, sin entrenar.
+# El indicador solo cuenta ciclos de carga con la DV abierta, sin entrenar.
 DV_ABIERTA_BAR = 0.3         # presión en la DV por encima de la cual se considera abierta
 DV_MIN_LECTURAS = 2          # lecturas (de 10 s) con la DV abierta para contar un ciclo: 20 s o más
 CICLO_NORMAL_MAX_MIN = 10    # un ciclo de carga normal dura hasta 10 minutos
