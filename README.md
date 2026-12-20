@@ -29,7 +29,7 @@ fuga con al menos 2 horas de antelación sin falsas alarmas constantes?
 | `service.py` | API de BentoML |
 | `app.py` | App de Streamlit |
 | `models/` | Modelo final (`detector_apu.joblib`) |
-| `data/` | CSV y ficheros que genera el notebook (no se suben a GitHub; en la entrega en zip van los que necesita la app) |
+| `data/` | CSV y ficheros que genera el notebook (no se suben a GitHub; Ficheros que genera el notebook y el CSV original (ver Datos para los cuatro que no van en el zip).) |
 
 ## Datos
 
@@ -46,7 +46,7 @@ Por el límite de 50 MB de la entrega, este zip **no incluye cuatro ficheros de 
 
 **Cómo conseguirlos (elige una opción):**
 
-1. Descarga `data_extra.zip` de [https://drive.google.com/drive/folders/1CK8asMSRnV6bGnwyRpNdnWaD0EHN7Vj8?usp=drive_link], copia los cuatro ficheros en `data/`.
+1. Descarga `data_extra` de https://drive.google.com/drive/folders/1CK8asMSRnV6bGnwyRpNdnWaD0EHN7Vj8?usp=drive_link, copia los cuatro ficheros en `data/`.
 2. O baja el CSV original de la página de UCI, guárdalo como `data/MetroPT3(AirCompressor).csv` y ejecuta
    `proyecto.ipynb` de arriba abajo: genera los tres `features*.parquet`.
 
